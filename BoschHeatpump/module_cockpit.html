@@ -307,11 +307,11 @@ function build() {
     infoCard(IC.flame, 'Heizkreis 1', 'B_VorlaufAktuell', 'Soll <b data-v="T_HK1BerechneteVorlauf"></b>', [
       kv('Rücklauf', 'B_Ruecklauftemperatur'), kx('Spreizung', 'spread'), kv('WP-Modus', 'T_HK1WPModus'), kv('Sommerbetrieb', 'T_HK1Sommerbetrieb'), kv('Heizungspumpe', 'B_ModulationHeizpumpe')
     ]),
-    infoCard(IC.drop, 'Warmwasser', 'B_WWKInternTemp', 'Soll <b data-v="B_WWKSolltemperatur"></b>', [
+    infoCard(IC.drop, 'Warmwasser', 'B_WWKInternTemp', 'Soll <b data-v="B_WWKGewaehltTemp"></b>', [
       kv('Modus', 'T_WWKBetriebsart'), kv('Ladung', 'B_WWKLaden'), kv('Temperatur ok', 'B_WWKTempOK'), kv('Zirkulation', 'T_WWKZirkModus'), kv('Desinfektion', 'T_WWKDesinfektionstag')
     ]),
     infoCard(IC.fan, 'Wärmepumpe', 'B_Kompressorleistung', '<b data-v="B_Kompressordrehzahl"></b>', [
-      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss', 'B_Durchfluss0'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
+      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss', 'B_Durchfluss1'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
     ]),
     infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
       kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Starts je Betriebsstunde', 'sph')
@@ -470,7 +470,7 @@ function hints(k) {
   if (k.sph !== null && k.sph > 1.5) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph, 1)} Starts/h</em>`]);
   if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
   if (val('B_HeizenAktiv') && k.spread !== null && (k.spread < 2 || k.spread > 10)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
-  const ws = val('B_WWKSolltemperatur');
+  const ws = val('B_WWKGewaehltTemp');
   if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', `COP Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
   if (val('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv']);

@@ -159,7 +159,7 @@ select:focus,input:focus{border-color:var(--acc)}
             <div style="flex:1">
               <div class="lbl">Speichertemperatur</div>
               <div class="big"><span data-num="B_WWKInternTemp">–</span><small>°C</small></div>
-              <div class="meta">Soll <span data-v="B_WWKSolltemperatur">–</span></div>
+              <div class="meta">Soll <span data-v="B_WWKGewaehltTemp">–</span></div>
               <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
                 <button class="btn" id="once" data-show="B_WWKEinmalladung"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Einmalladung</button>
               </div>
@@ -259,7 +259,7 @@ function build() {
 
   const k = [
     kpi('Vorlauf', 'B_VorlaufAktuell', 'Rücklauf <span data-v="B_Ruecklauftemperatur"></span> · Δ <span id="spread">–</span>', IC.flame),
-    kpi('Warmwasser', 'B_WWKInternTemp', 'Soll <span data-v="B_WWKSolltemperatur"></span>', IC.drop),
+    kpi('Warmwasser', 'B_WWKInternTemp', 'Soll <span data-v="B_WWKGewaehltTemp"></span>', IC.drop),
     kpi('Leistung', 'B_Kompressorleistung', 'Kompressor <span data-v="B_Kompressordrehzahl"></span>', IC.bolt),
     has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}COP gesamt</div><div class="big"><span data-num="B_COP"></span></div><div class="bar"><div id="copbar" style="width:0"></div></div></div>` : ''
   ].join('');
@@ -272,7 +272,7 @@ function build() {
   rows($('#hkrows'), ['T_HK1Komforttemperatur', 'T_HK1EcoTemp', 'T_HK1ManuelleTemp', 'T_HK1BerechneteVorlauf', 'T_HK1MinVorlauf', 'T_HK1MaxVorlauf', 'T_HK1Kuehltemperatur', 'T_HK1Temperaturanhebung', 'B_VorlaufGewaehlt']);
 
   rows($('#wwctl'), ['T_WWKBetriebsart', 'B_WWKGewaehltTemp', 'B_WWKKomfortModus', 'T_WWKZirkModus', 'B_WWKAktiviert']);
-  rows($('#wwrows'), ['B_WWKLaden', 'B_WWKTempOK', 'B_WarmwasserAktiv', 'B_WWKDreiWegeAktiv', 'B_WWKExternTemp', 'B_WWKDurchfluss', 'B_WWKDesinfektionTemp', 'T_WWKDesinfektionstag', 'B_WWKAnzahlStarts']);
+  rows($('#wwrows'), ['B_WWKLaden', 'B_WWKTempOK', 'B_WarmwasserAktiv', 'B_WWKDreiWegeAktiv', 'B_WWKExternTemp', 'B_WWKDurchfluss', 'B_WWKDesinfektionTemp', 'T_WWKDesinfektionstag', 'B_WWKStartsWP']);
 
   $('#ekpis').innerHTML = [
     kpi('Wärme gesamt', 'B_GesamtEnergie', 'erzeugt', IC.flame),
