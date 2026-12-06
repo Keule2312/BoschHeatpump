@@ -215,7 +215,8 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
 .ue #ue-unten .rgrid{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
-@media (max-width:520px){ .ue #ue-unten .rgrid.vier{--n:2 !important} }
+@media (max-width:520px){ .ue #ue-unten .rgrid.vier{--n:2 !important} .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
+@media (min-width:1200px){ .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
 .ab-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .ab-tab th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:0 8px 6px 0}
 .ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
@@ -227,6 +228,17 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-schritte{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .ab-knopf{margin-top:10px}
 @media (max-width:520px){ .ab-tab .soll{display:none} }
+.hk-svg{width:100%;display:block;max-height:340px}
+.hk-svg text{font-size:12px;fill:var(--faint);font-variant-numeric:tabular-nums}
+.hk-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:6px}
+.hk-leg span{display:inline-flex;align-items:center;gap:6px}
+.hk-leg i{display:inline-block}
+.hk-leg i.l{width:18px;height:3px;background:var(--accent);border-radius:2px}
+.hk-leg i.l.d{background:repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 10px)}
+.hk-leg i.p{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.hk-leg i.o{width:9px;height:9px;border-radius:50%;border:1.6px solid var(--fg)}
+.hk-hinweis{font-size:12.5px;margin-top:8px}
+.hinweis .chip{margin-left:8px;flex:0 0 auto}
 .label .tipp{text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)}
 .anlage g[data-geh]:hover .unit,.anlage g[data-geh]:hover .rad-body,.anlage .tank[data-geh]:hover{stroke:var(--accent)}
 .anlage .grill{stroke:var(--line);stroke-width:1.2}
@@ -425,12 +437,13 @@ function uebersicht() {
   const karten = [
     karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
     karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
+    hkKarte(),
     abKarte(),
     karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '')
   ].filter(Boolean);
   const anzahl = karten.length;
 
-  return {kopf: kopf(m), betrieb, unten: `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid ${anzahl === 4 ? 'vier' : ''}" style="--n:${anzahl}">${karten.join('')}</div></div>`};
+  return {kopf: kopf(m), betrieb, unten: `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid ${anzahl === 4 ? 'vier' : anzahl >= 5 ? 'fuenf' : ''}" style="--n:${anzahl}">${karten.join('')}</div></div>`};
 }
 
 /* ---- Anlagengrafik: einmal aufbauen, danach nur Werte und Zustände setzen (Animation läuft durch) ---- */
@@ -622,6 +635,68 @@ function abKarte() {
   return karte('ab', 'Abgleich', n ? String(n) : '✓', n ? (ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : 'Räume drosseln') : 'alle Räume passen', n ? GLOW.warn : GLOW.ok, '', n > 0);
 }
 
+
+/* ---- Heizkurve: Modell, Entwurf, Einstellhilfe ----
+   Bosch-Regelung "Basispunkt Außentemp.": linear vom Basis-Vorlauf bei 20 °C außen bis zur
+   Auslegungstemperatur bei der Norm-Außentemperatur (Min. Außentemperatur), + Anhebung, begrenzt durch min/max. */
+const HK = {
+  design: ['T_HK1Auslegungstemperatur', 'Auslegungstemperatur', 'Vorlauf bei Norm-Außentemperatur', 1, 25, 75],
+  base:   ['T_HK1Fusspunkt', 'Basis-Vorlauf', 'Vorlauf bei 20 °C außen', 1, 15, 45],
+  offset: ['T_HK1Temperaturanhebung', 'Anhebung', 'verschiebt die ganze Kurve', 1, -10, 10],
+  min:    ['T_HK1MinVorlauf', 'Mindest-Vorlauf', 'untere Grenze', 1, 15, 50],
+  max:    ['T_HK1MaxVorlauf', 'Höchst-Vorlauf', 'obere Grenze', 1, 25, 75],
+  grenze: ['T_HK1Sommertemperatur', 'Heizgrenze', 'darüber wird nicht geheizt', 1, 10, 30]
+};
+let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
+const hkIst = () => Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)]));
+const hkWerte = () => Object.assign(hkIst(), hkEntwurf || {});
+function hkVorlauf(w, aussen) {
+  const nat = Number(val('T_MinAussentemperatur') ?? -12);
+  if (aussen > w.grenze) return null;
+  const roh = w.base + (w.design - w.base) * (20 - aussen) / (20 - nat) + w.offset;
+  return Math.min(w.max, Math.max(w.min, roh));
+}
+function hkGrafik(ist, neu) {
+  const W = 640, H = 300, L = 44, R = 14, T = 14, B = 34;
+  const nat = Number(val('T_MinAussentemperatur') ?? -12), x0 = Math.min(-20, nat - 3), x1 = 25;
+  const alle = [ist, neu].filter(Boolean);
+  const y0 = 10 * Math.floor((Math.min(...alle.map(w => w.min)) - 5) / 10), y1 = 10 * Math.ceil((Math.max(...alle.map(w => w.max)) + 3) / 10);
+  const px = x => L + (x - x0) / (x1 - x0) * (W - L - R), py = y => T + (y1 - y) / (y1 - y0) * (H - T - B);
+  let g = '';
+  for (let x = Math.ceil(x0 / 5) * 5; x <= x1; x += 5) g += `<line x1="${px(x)}" x2="${px(x)}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/><text x="${px(x)}" y="${H - B + 18}" text-anchor="middle">${x}°</text>`;
+  for (let y = y0; y <= y1; y += 10) g += `<line x1="${L}" x2="${W - R}" y1="${py(y)}" y2="${py(y)}" style="stroke:var(--line)"/><text x="${L - 8}" y="${py(y) + 4}" text-anchor="end">${y}°</text>`;
+  const pfad = w => { let d = ''; for (let x = x0; x <= x1; x += 0.5) { const y = hkVorlauf(w, x); if (y !== null) d += (d ? 'L' : 'M') + px(x).toFixed(1) + ' ' + py(y).toFixed(1); } return d; };
+  const grenze = w => `<line x1="${px(w.grenze)}" x2="${px(w.grenze)}" y1="${T}" y2="${H - B}" style="stroke:var(--faint);stroke-dasharray:3 4"/><text x="${px(w.grenze) + 4}" y="${T + 12}" style="fill:var(--muted)">Heizgrenze</text>`;
+  g += `<line x1="${px(nat)}" x2="${px(nat)}" y1="${T}" y2="${H - B}" style="stroke:var(--faint);stroke-dasharray:3 4"/><text x="${px(nat) + 4}" y="${H - B - 6}" style="fill:var(--muted)">Norm ${num(nat, 0)}°</text>`;
+  g += grenze(neu || ist);
+  g += `<path d="${pfad(ist)}" style="fill:none;stroke:var(--accent);stroke-width:${neu ? 2 : 3};opacity:${neu ? .45 : 1}"/>`;
+  if (neu) g += `<path d="${pfad(neu)}" style="fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:7 5"/>`;
+  const a = val('T_GedaempfteAussen') ?? val('B_Aussentemperatur'), soll = val('T_HK1BerechneteVorlauf'), t0 = val('B_VorlaufAktuell');
+  if (a !== undefined && soll !== undefined) g += `<circle cx="${px(a)}" cy="${py(soll)}" r="6" style="fill:var(--accent);stroke:var(--surface);stroke-width:2"><title>Soll-Vorlauf laut Thermostat</title></circle>`;
+  if (a !== undefined && t0 !== undefined) g += `<circle cx="${px(a)}" cy="${py(t0)}" r="5" style="fill:none;stroke:var(--fg);stroke-width:1.6"><title>Vorlauf gemessen</title></circle>`;
+  return `<svg class="hk-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heizkurve">${g}</svg>
+    <div class="hk-leg"><span><i class="l"></i>${neu ? 'bisher' : 'Heizkurve'}</span>${neu ? '<span><i class="l d"></i>Entwurf</span>' : ''}<span><i class="p"></i>Soll laut Thermostat</span><span><i class="o"></i>Vorlauf gemessen</span></div>`;
+}
+function hkTipps(w) {
+  const t = [], typ = val('T_HK1Heizungstyp'), fbh = typ === 3, ab = V.__ab, k = kennzahlen();
+  const sm = val('T_HK1Steuermodus');
+  if (sm !== undefined && sm !== 0 && sm !== 1) t.push(['warn', 'Steuermodus ist nicht außentemperaturgeführt', 'die Kurve wirkt nur bei „Wetter kompensiert“ oder „Basispunkt Außentemp.“', null]);
+  if (ab && ab.status === 'fertig' && ab.kurve && ab.kurve.richtung !== 0) t.push(['info', 'Aus dem Abgleich', ab.kurve.text, {design: w.design + ab.kurve.richtung}]);
+  if (w.min > w.base) t.push(['info', 'Mindest-Vorlauf liegt über dem Basis-Vorlauf', `bei milden Temperaturen gilt ${num(w.min, 0)} °C – die Kurve ist unten abgeschnitten`, null]);
+  if (fbh && w.design > 40) t.push(['info', 'Für Fußbodenheizung recht hoch', 'üblich sind 30–35 °C bei Norm-Außentemperatur', null]);
+  if (!fbh && w.design > 55) t.push(['info', 'Für eine Wärmepumpe recht hoch', 'jedes Grad weniger spart ca. 2,5 % Strom', null]);
+  if (w.max < w.design) t.push(['warn', 'Höchst-Vorlauf unter der Auslegungstemperatur', 'an kalten Tagen wird die Kurve oben abgeschnitten', {max: w.design}]);
+  if (k.takt !== null && k.takt < 1) t.push(['warn', 'Kompressor taktet', 'Mindest-Vorlauf etwas anheben oder Heizgrenze senken', null]);
+  if (w.grenze > 17) t.push(['info', 'Heizgrenze recht hoch', 'eine niedrigere Heizgrenze vermeidet Takten in der Übergangszeit (üblich ≈ 15 °C)', null]);
+  return t;
+}
+function hkKarte() {
+  if (!has(HK.design[0]) || !has(HK.base[0])) return '';
+  const soll = val('T_HK1BerechneteVorlauf'), a = val('T_GedaempfteAussen');
+  return karte('hc', 'Heizkurve', soll !== undefined ? num(soll, 0) + ' °C' : num(val(HK.design[0]), 0) + ' °C',
+    `Soll-Vorlauf${a !== undefined ? ' bei ' + num(a, 1) + ' °C' : ''}`, GLOW.heat, '', false);
+}
+
 const DETAIL = {
   hk() {
     const k = kennzahlen();
@@ -683,6 +758,34 @@ const DETAIL = {
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
       `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+  },
+  hc() {
+    const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
+    const a = Number(val('T_GedaempfteAussen') ?? val('B_Aussentemperatur') ?? 0), nat = Number(val('T_MinAussentemperatur') ?? -12);
+    const vIst = hkVorlauf(ist, a), vNeu = hkVorlauf(w, a);
+    const felder = Object.entries(HK).filter(([, d]) => has(d[0])).map(([k, d]) => {
+      const geaendert = hkEntwurf && k in hkEntwurf;
+      return `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">${d[1]}</div><div class="meta">${d[2]}${geaendert ? ' · bisher ' + num(ist[k], 0) + ' °C' : ''}</div></div>
+        <span class="step"><button data-hk="${k}" data-d="-1" aria-label="weniger">−</button><output>${num(w[k], 0)} ${k === 'offset' ? 'K' : '°C'}</output><button data-hk="${k}" data-d="1" aria-label="mehr">+</button></span></div>`;
+    }).join('');
+    let wirkung = '';
+    if (hkEntwurf && vIst !== null && vNeu !== null) {
+      const d = vNeu - vIst, dn = hkVorlauf(w, nat) - hkVorlauf(ist, nat);
+      wirkung = `<div class="hinweis ${d <= 0 ? 'ok' : 'info'}"><b>Wirkung</b><span>Vorlauf jetzt ${num(vIst, 0)} → ${num(vNeu, 0)} °C · bei ${num(nat, 0)} °C außen ${dn > 0 ? '+' : ''}${num(dn, 0)} K</span><span class="muted">${d === 0 ? 'jetzt kein Unterschied' : (d < 0 ? 'ca. ' + num(-d * 2.5, 1) + ' % weniger Strom' : 'ca. ' + num(d * 2.5, 1) + ' % mehr Strom')}</span></div>
+        <div class="chips"><button class="chip active" data-hkact="senden">Übernehmen</button><button class="chip" data-hkact="verwerfen">Verwerfen</button></div>`;
+    }
+    const tipps = hkTipps(w).map(([c, t, x, vorschlag]) => `<div class="hinweis ${c}"><b>${c === 'warn' ? 'Achtung' : 'Tipp'}</b><span>${esc(t)}</span><span class="muted">${esc(x)}</span>${vorschlag ? `<button class="chip" data-hkvorschlag='${JSON.stringify(vorschlag)}'>als Entwurf</button>` : ''}</div>`).join('');
+    const unter = `Soll-Vorlauf ${val('T_HK1BerechneteVorlauf') !== undefined ? fmt('T_HK1BerechneteVorlauf') : '–'} bei ${num(a, 1)} °C außen${hkEntwurf ? ' · Entwurf, noch nicht gesendet' : ''}`;
+    return rahmen('Heizkurve', esc(unter),
+      `<div class="sec">${hkGrafik(ist, neu)}<div class="muted hk-hinweis">Verlauf genähert: linear vom Basis-Vorlauf bei 20 °C bis zur Auslegungstemperatur bei ${num(nat, 0)} °C. Der Punkt zeigt den Sollwert, den das Thermostat tatsächlich berechnet.</div></div>` +
+      `<div class="sec"><div class="label">Einstellen</div><div class="rows">${felder}</div>${wirkung}</div>` +
+      (tipps ? `<div class="sec"><div class="label">Einstellhilfe</div>${tipps}</div>` : '') +
+      `<div class="sec"><div class="label">So stellst du die Kurve ein</div><ol class="ab-schritte">
+        <li>Immer nur in kleinen Schritten ändern: 1 K an der Auslegungstemperatur.</li>
+        <li>Danach 1–2 Tage warten, bei Fußbodenheizung eher 2 Tage – das Haus reagiert langsam.</li>
+        <li>Ist es überall zu warm: absenken. Jedes Grad weniger Vorlauf spart ca. 2,5 % Strom.</li>
+        <li>Nur bei Kälte zu kalt: Auslegungstemperatur anheben. Nur in der Übergangszeit zu kalt: Basis-Vorlauf anheben.</li>
+        <li>Ist es nur in einzelnen Räumen zu warm, hilft der hydraulische Abgleich, nicht die Kurve.</li></ol></div>`);
   },
   ab() {
     const ab = V.__ab || {status: 'keine'};
@@ -764,6 +867,22 @@ function setzen(id, v) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-geh]');
   if (g) { ansicht = g.dataset.geh; if (ansicht !== 'alle') suche = ''; const s = document.querySelector('.scroll'); zeichnen(); const n = document.querySelector('.scroll'); if (n && s !== n) n.scrollTop = 0; return; }
+  const hk = e.target.closest('[data-hk]');
+  if (hk) {
+    const k = hk.dataset.hk, d = HK[k], w = hkWerte(), neu = Math.min(d[5], Math.max(d[4], w[k] + Number(hk.dataset.d) * d[3]));
+    hkEntwurf = Object.assign({}, hkEntwurf, {[k]: neu});
+    if (hkEntwurf[k] === hkIst()[k]) delete hkEntwurf[k];
+    if (!Object.keys(hkEntwurf).length) hkEntwurf = null;
+    return zeichnen();
+  }
+  const hv = e.target.closest('[data-hkvorschlag]');
+  if (hv) { hkEntwurf = Object.assign({}, hkEntwurf, JSON.parse(hv.dataset.hkvorschlag)); return zeichnen(); }
+  const ha = e.target.closest('[data-hkact]');
+  if (ha) {
+    const e2 = hkEntwurf; hkEntwurf = null;
+    if (ha.dataset.hkact === 'senden' && e2) Object.entries(e2).forEach(([k, v]) => setzen(HK[k][0], v));
+    return zeichnen();
+  }
   const act = e.target.closest('[data-act]');
   if (act && act.dataset.act === 'abReset') {
     if (typeof requestAction === 'function') requestAction('AbgleichReset', true);
