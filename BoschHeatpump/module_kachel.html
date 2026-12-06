@@ -235,6 +235,11 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .raumsoll{margin-top:12px}
 .sp-reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:10px}
 .sp-zahl{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:12px;background:var(--surface-2)}
+button.sp-zahl{border:1px solid transparent;text-align:left;cursor:pointer;font:inherit;color:inherit}
+button.sp-zahl:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+button.sp-zahl.offen{border-color:var(--accent)}
+.sp-rechnung{margin:-2px 0 12px;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+.sp-rw td{padding:7px 8px 7px 0} .sp-rw td.z{white-space:nowrap}
 .sp-zahl b{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .sp-zahl span{font-size:12.5px;color:var(--muted)}
 .track i.oel{background:color-mix(in srgb,var(--warn) 75%,var(--surface-2))}
@@ -747,6 +752,56 @@ function hkTipps(w) {
   if (w.grenze > 17) t.push(['info', 'Heizgrenze recht hoch', 'eine niedrigere Heizgrenze vermeidet Takten in der Übergangszeit (üblich ≈ 15 °C)', null]);
   return t;
 }
+/* ---- Ersparnis: Rechenweg zum Aufklappen ---- */
+let spOffen = null;
+const NICHT_EINGERECHNET = 'Nicht eingerechnet, obwohl sie die Ölheizung zusätzlich gekostet hätten: Hilfsstrom von Brenner und Pumpe (typisch 100–300 kWh im Jahr), Wartung, Schornsteinfeger, Tankprüfung und -versicherung, Bereitschaftsverluste des alten Speichers. Die tatsächliche Ersparnis ist also eher höher.';
+function rechenweg(key, sp) {
+  const eur = v => (v < 0 ? '−' : '') + num(Math.abs(v), 2) + ' €';
+  const z = (a, b, c = '') => `<tr><td>${a}${c ? `<div class="j">${c}</div>` : ''}</td><td class="z">${b}</td></tr>`;
+  const tab = rows => `<table class="ab-tab sp-rw">${rows}</table>`;
+  const tank = sp.tank && sp.tank.modus === 1;
+  if (key === 'opt') {
+    const o = sp.optimierung || {}, md = o.modell || {};
+    return tab(
+      z('Modell aus den Tagen vor der ersten Änderung', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', o.basisTage + ' Heiztage · R² ' + num(md.r2 ?? 0, 2)) +
+      z('Erwarteter Heizstrom ohne Änderung', num(o.erwartet || 0, 1) + ' kWh', 'nur Tage im gelernten Wetterbereich') +
+      z('− gemessener Heizstrom', num(o.gemessenIn || 0, 1) + ' kWh') +
+      z('= Unterschied', num(o.kwh || 0, 1) + ' kWh') +
+      z('− Unsicherheit (1σ)', num(o.unsicherheit || 0, 1) + ' kWh', 'Streuung der Tage um das Modell') +
+      z('= sicher gespart (Untergrenze)', '<b>' + num(o.kwhKons || 0, 1) + ' kWh</b>') +
+      z('× Strompreis', num((o.preisMittel || 0) * 100, 2) + ' ct/kWh', 'Mittel der betroffenen Tage') +
+      z('= gespart', '<b>' + eur(o.euro || 0) + '</b>')) +
+      `<div class="muted hk-hinweis">${o.ausserhalb ? `Nicht eingerechnet: ${o.ausserhalb} Tage außerhalb des gelernten Wetterbereichs (hochgerechnet etwa ${num(o.kwhHoch || 0, 0)} kWh bzw. ${eur(o.euroHoch || 0)}). ` : ''}Ohne Warmwasser. Ändert sich das Raumsoll, steckt das mit im Ergebnis.</div>`;
+  }
+  let p, titel, preisOel, preisStrom;
+  if (key === 'schaetzung') {
+    const s = sp.schaetzung;
+    p = {wb: s.waerme, wv: s.waermeV, l: s.oelLiter, koel: s.kostenOel, ev: s.strom, kwp: s.kostenWP};
+    preisOel = s.preisOelL; preisStrom = s.preisStrom; titel = 'Lebenszeitzähler der Wärmepumpe, heutige Preise';
+  } else {
+    p = (sp.perioden || {})[key] || {wb: 0, wv: 0, l: 0, koel: 0, ev: 0, kwp: 0};
+    preisOel = p.l > 0 ? p.koel / p.l : 0; preisStrom = p.ev > 0 ? p.kwp / p.ev : 0;
+    titel = 'gemessen je Viertelstunde';
+  }
+  return tab(
+    z('Wärme der Wärmepumpe', num(p.wb, 1) + ' kWh', 'Heizen und Warmwasser, ohne Kühlen · ' + titel) +
+    z('− Sicherheitsabschlag ' + num(sp.abschlag, 0) + ' %', num(p.wb - p.wv, 1) + ' kWh', 'die Wärme ist berechnet, nicht gemessen') +
+    z('= angesetzte Wärme', num(p.wv, 1) + ' kWh') +
+    z('÷ Nutzungsgrad Ölheizung ' + num(sp.eta * 100, 0) + ' % ÷ ' + num(sp.heizwert, 1) + ' kWh/l', num(p.l, 1) + ' l Heizöl') +
+    z('× Ölpreis', num(preisOel, 3) + ' €/l', tank ? 'Tankfüllung zum günstigsten Tagespreis' : 'Tagespreis') +
+    z('= Kosten mit Öl', '<b>' + eur(p.koel) + '</b>') +
+    z('Strom der Wärmepumpe', num(p.ev, 1) + ' kWh', (sp.quelle === 'extern' ? 'externe Zähler, inkl. Pumpen und Regelung' : 'laut EMS-ESP') + ', ohne Kühlen') +
+    z('× Strompreis', num(preisStrom * 100, 2) + ' ct/kWh', key === 'schaetzung' ? 'heutiger Preis' : 'Mittel, je Viertelstunde bewertet') +
+    z('= Kosten Wärmepumpe', '<b>' + eur(p.kwp) + '</b>') +
+    z('Ersparnis = Öl − Wärmepumpe', '<b style="color:var(--ok)">' + eur(p.koel - p.kwp) + '</b>')) +
+    `<div class="muted hk-hinweis">${NICHT_EINGERECHNET}</div>`;
+}
+function diagZeile(d) {
+  if (!d) return zeileX('Letzte Viertelstunde', 'noch nicht gerechnet', 'die Bilanz läuft alle 15 Minuten');
+  const zeit = new Date(d.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
+  const werte = d.waerme !== undefined ? num(d.waerme, 2) + ' kWh Wärme · ' + num(d.strom, 2) + ' kWh Strom' : '';
+  return zeileX('Letzte Viertelstunde (' + zeit + ')', d.status === 'ok' ? 'gerechnet' : d.status === 'start' ? 'Start' : '<span style="color:var(--warn)">Problem</span>', esc(d.text || werte));
+}
 function tankZeilen(t) {
   if (!t || t.modus !== 1) return zeileX('Ölkauf', 'Tagespreis', 'jeder Liter zum aktuellen Preis');
   const f = (t.fuellungen || []).slice(-1)[0];
@@ -841,8 +896,13 @@ const DETAIL = {
     if (!sp.preise) return rahmen('Ersparnis', 'noch nicht eingerichtet',
       `<div class="sec"><div class="muted">In der Instanz unter „Ersparnis gegenüber Ölheizung“ die Variablen für Strom- und Heizölpreis wählen.</div></div>`);
     const g = sp.gemessen || {}, s = sp.schaetzung, o = sp.optimierung || {};
+    const problem = sp.diag && ['sprung', 'einheit', 'preise', 'daten'].includes(sp.diag.status) ? `<div class="sec"><div class="hinweis warn"><b>Bilanz rechnet nicht</b><span>${esc(sp.diag.text)}</span><span class="muted"></span></div></div>` : '';
     const seit = g.seit ? new Date(g.seit * 1000).toLocaleDateString('de-DE') : null;
-    const groß = (wert, text, gut) => `<div class="sp-zahl"><b style="color:${gut ? 'var(--ok)' : 'var(--fg)'}">${wert}</b><span>${text}</span></div>`;
+    // antippbar: klappt den Rechenweg darunter auf
+    const groß = (wert, text, gut, key) => key
+      ? `<button class="sp-zahl ${spOffen === key ? 'offen' : ''}" data-sprech="${key}" aria-expanded="${spOffen === key}"><b style="color:${gut ? 'var(--ok)' : 'var(--fg)'}">${wert}</b><span>${text} · Rechnung ${spOffen === key ? '▴' : '▾'}</span></button>`
+      : `<div class="sp-zahl"><b style="color:${gut ? 'var(--ok)' : 'var(--fg)'}">${wert}</b><span>${text}</span></div>`;
+    const rw = keys => keys.includes(spOffen) ? `<div class="sp-rechnung">${rechenweg(spOffen, sp)}</div>` : '';
     const maxM = Math.max(1, ...(sp.monate || []).map(m => Math.max(m.koel, m.kwp)));
     const monate = (sp.monate || []).filter(m => m.koel > 0 || m.kwp > 0).map(m => {
       const [j, mo] = m.m.split('-'), name = new Date(+j, +mo - 1, 1).toLocaleDateString('de-DE', {month: 'short', year: '2-digit'});
@@ -856,7 +916,7 @@ const DETAIL = {
     else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Tage). Nach der Änderung braucht es noch einige Heiztage (${o.nachherTage} von 3).</div>`;
     else {
       const md = o.modell || {}, sicher = Math.abs(o.kwh) > (o.unsicherheit || 0);
-      opt = `<div class="sp-reihe">${groß(eur(o.euro), 'gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0 && sicher)}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom gegenüber Erwartung', o.prozent < 0 && sicher)}${groß(num(o.kwh, 0) + ' ± ' + num(o.unsicherheit || 0, 0) + ' kWh', 'Strom weniger (±1σ)', o.kwh > 0 && sicher)}</div>
+      opt = `<div class="sp-reihe">${groß(eur(o.euro), 'mindestens gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0, 'opt')}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom gegenüber Erwartung', o.prozent < 0 && sicher)}${groß(num(o.kwh, 0) + ' ± ' + num(o.unsicherheit || 0, 0) + ' kWh', 'Strom weniger (±1σ)', o.kwh > 0 && sicher)}</div>${rw(['opt'])}
       ${!sicher ? `<div class="hinweis info"><b>Noch nicht belastbar</b><span>Die Änderung ist kleiner als die Streuung der Tageswerte – noch einige Heiztage abwarten.</span><span class="muted"></span></div>` : ''}
       ${o.guete === 'schwach' ? `<div class="hinweis warn"><b>Modell ungenau</b><span>Die Vorher-Tage lassen sich schlecht durch das Wetter erklären (R² ${num(md.r2 ?? 0, 2)}, Streuung ${num(md.cvrmse ?? 0, 0)} %). Ergebnis mit Vorsicht lesen.</span><span class="muted"></span></div>` : ''}
       ${o.raumsollDelta !== undefined && Math.abs(o.raumsollDelta) >= 0.3 ? `<div class="hinweis info"><b>Raumsoll geändert</b><span>Im Mittel ${o.raumsollDelta > 0 ? '+' : ''}${num(o.raumsollDelta, 1)} K gegenüber vorher – das Ergebnis enthält auch diese Komfortänderung.</span><span class="muted"></span></div>` : ''}
@@ -864,14 +924,14 @@ const DETAIL = {
     }
     const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
     return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
-      `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0)}${groß(eur(g.heute), 'heute', g.heute > 0)}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0)}</div>
+      problem + `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0, 'jahr')}${groß(eur(g.heute), 'heute', g.heute > 0, 'heute')}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0, 'gesamt')}</div>${rw(['jahr', 'heute', 'gesamt'])}
         <div class="rows">${zeileX('Kosten Wärmepumpe', eur(g.kwp), 'Strom × Preis je Viertelstunde')}${zeileX('Kosten mit Öl', eur(g.koel), 'gleiche Wärme ÷ ' + num(sp.eta * 100, 0) + ' % × ' + (sp.tank && sp.tank.modus === 1 ? 'Preis der Tankfüllung' : 'Ölpreis'))}</div></div>` +
-      (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0)}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>
-        <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen.</div></div>` : '') +
+      (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0, 'schaetzung')}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>${rw(['schaetzung'])}
+        <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen – frühere Preise kennt das Modul nicht.</div></div>` : '') +
       (monate ? `<div class="sec"><div class="label">Je Monat</div><div class="bars">${monate}</div></div>` : '') +
       `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt nach IPMVP Option C: Aus den Tagen vor der ersten Änderung wird der Heizstrom in Abhängigkeit der Gradtage (G20/15, VDI 3807) gelernt; danach wird der gemessene Verbrauch mit dieser Erwartung verglichen. Ohne Warmwasser.</div></div>` +
       (schritte ? `<div class="sec"><div class="label">Änderungen</div><div class="rows">${schritte}</div></div>` : '') +
-      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${tankZeilen(sp.tank)}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}</div></div>`);
+      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${tankZeilen(sp.tank)}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}${diagZeile(sp.diag)}</div></div>`);
   },
   hc() {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
@@ -1004,6 +1064,8 @@ document.addEventListener('click', e => {
     if (!Object.keys(hkEntwurf).length) hkEntwurf = null;
     return zeichnen();
   }
+  const sr = e.target.closest('[data-sprech]');
+  if (sr) { spOffen = spOffen === sr.dataset.sprech ? null : sr.dataset.sprech; return zeichnen(); }
   const hm = e.target.closest('[data-hkmodus]');
   if (hm) {
     hkEntwurf = Object.assign({}, hkEntwurf, {modus: Number(hm.dataset.hkmodus)});

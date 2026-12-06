@@ -322,6 +322,15 @@
                     "suffix": "l",
                     "minimum": 100,
                     "maximum": 20000
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "HeatSafety",
+                    "caption": "Safety deduction on heat (calculated, not measured)",
+                    "suffix": "%",
+                    "digits": 0,
+                    "minimum": 0,
+                    "maximum": 50
                 }
             ]
         }
