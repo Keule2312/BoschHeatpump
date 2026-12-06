@@ -62,6 +62,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
         'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
         'B_Durchfluss1'             => ['Durchfluss PC1',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc1flow|pc1flowrate',         'Kompressor'],
+        'B_DurchflussPC0Berechnet'  => ['Durchfluss PC0 berechnet',             VARIABLETYPE_FLOAT,   'BHP.lh',            false, '',                    'Kompressor'],
         'B_AnlageGesamtlaufzeit'    => ['Anlagengesamtlaufzeit',                VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'ubauptime',           'Betriebszeiten'],
         'B_WPGesamtbetriebszeit'    => ['Gesamtbetriebszeit WP',               VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimetotal|hptotalcomptime',     'Betriebszeiten'],
         'B_BetriebszeitHeizen'      => ['Betriebszeit Heizen',                  VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecontrol|hpheattime',          'Betriebszeiten'],
@@ -586,6 +587,9 @@ class BoschHeatpump extends IPSModuleStrict
             $this->SetVarValue($ident, $value, $entities[$ident][1], $entities[$ident][2]);
             $changed[] = $ident;
         }
+        if (array_intersect($changed, ['B_Kompressorleistung', 'B_TC0', 'B_TC1', 'B_KompressorAktiv'])) {
+            $changed = array_merge($changed, $this->CalculateFlowPC0());
+        }
         if (array_intersect($changed, ['B_KompressorStarts', 'B_WWKStartsWP'])) {
             $changed = array_merge($changed, $this->CalculateStartsToday());
         }
@@ -743,6 +747,28 @@ class BoschHeatpump extends IPSModuleStrict
             'Payload'          => $this->GetBuffer('PayloadHex') === '0' ? $payload : bin2hex($payload),
         ]));
         $this->SendDebug(__FUNCTION__, $topic . ' => ' . $payload, 0);
+    }
+
+    /**
+     * PC0 (Waermepumpenkreis bis zum Speicher) hat keinen eigenen Durchflusswert.
+     * Naeherung aus abgegebener Kompressorleistung und Spreizung TC1-TC0:
+     * l/h = W / (1,163 Wh/(l*K) * K). Nur bei laufendem Kompressor sinnvoll, sonst 0.
+     */
+    private function CalculateFlowPC0(): array
+    {
+        foreach (['B_DurchflussPC0Berechnet', 'B_Kompressorleistung', 'B_TC0', 'B_TC1', 'B_KompressorAktiv'] as $ident) {
+            if (!@$this->GetIDForIdent($ident)) {
+                return [];
+            }
+        }
+        $power = (float) $this->GetValue('B_Kompressorleistung') * 1000;
+        $spread = (float) $this->GetValue('B_TC1') - (float) $this->GetValue('B_TC0');
+        $flow = 0.0;
+        if ($this->GetValue('B_KompressorAktiv') && $power > 0 && $spread >= 1) {
+            $flow = round($power / (1.163 * $spread));
+        }
+        $this->SetValue('B_DurchflussPC0Berechnet', $flow);
+        return ['B_DurchflussPC0Berechnet'];
     }
 
     private function ScheduleNewDay(): void

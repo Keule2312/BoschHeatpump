@@ -311,7 +311,7 @@ function build() {
       kv('Modus', 'T_WWKBetriebsart'), kv('Ladung', 'B_WWKLaden'), kv('Temperatur ok', 'B_WWKTempOK'), kv('Zirkulation', 'T_WWKZirkModus'), kv('Desinfektion', 'T_WWKDesinfektionstag')
     ]),
     infoCard(IC.fan, 'Wärmepumpe', 'B_Kompressorleistung', '<b data-v="B_Kompressordrehzahl"></b>', [
-      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss', 'B_Durchfluss1'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
+      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss PC0', 'B_DurchflussPC0Berechnet'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
     ]),
     infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
       kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Starts je Betriebsstunde', 'sph')
