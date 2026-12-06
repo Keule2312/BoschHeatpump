@@ -62,7 +62,7 @@ Räume mit einer vorhandenen Temperaturvariable und dem gewünschten Sollwert ei
 * die Heizkurve so einzustellen, dass der kälteste Raum (Referenzraum) sein Soll gerade erreicht,
 * zu warme Räume am Ventilunterteil bzw. an der Rücklaufverschraubung um eine oder zwei Stufen zu drosseln.
 
-Ändert sich die Heizkurve, beginnt die Messung automatisch neu; nach Änderungen an Ventilen „Messung neu starten“ drücken. Thermostatköpfe sollten dabei ganz offen sein oder fehlen.
+Vorschläge lassen sich in der Kachel übernehmen: „Übernehmen“ sendet die vorgeschlagene Auslegungstemperatur an die Anlage, „Erledigt – gedrosselt“ vermerkt ein von Hand gedrosseltes Ventil. Beides wird mit Datum im Verlauf gespeichert, danach beginnt die Messung neu. Offene Vorschläge der letzten Runde bleiben bis zur Erledigung sichtbar. Thermostatköpfe sollten dabei ganz offen sein oder fehlen.
 
 ### 5. Statusvariablen und Profile
 
@@ -72,7 +72,7 @@ Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermo
 
 Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Heizkurve und hydraulischen Abgleich.
 
-Die Ansicht __Heizkurve__ zeigt die Kurve (Vorlauf über Außentemperatur) mit Mindest-/Höchst-Vorlauf, Heizgrenze und aktuellem Betriebspunkt. Änderungen werden zuerst als Entwurf gestrichelt angezeigt, mit ihrer Wirkung auf den Vorlauf und den Stromverbrauch (ca. 2,5 % je Kelvin), und erst mit „Übernehmen“ an die Anlage gesendet. Eine Einstellhilfe weist auf abgeschnittene Kurven, hohe Vorlauftemperaturen und Empfehlungen aus dem Abgleich hin.
+Die Ansicht __Heizkurve__ zeigt die Regelungsart (außentemperaturgeführt, mit Fußpunkt und Komfortpunkt, einzelraumgeführt) und die Kurve (Vorlauf über Außentemperatur) mit Mindest-/Höchst-Vorlauf, Heizgrenze und aktuellem Betriebspunkt. Änderungen werden zuerst als Entwurf gestrichelt angezeigt, mit ihrer Wirkung auf den Vorlauf und den Stromverbrauch (ca. 2,5 % je Kelvin), und erst mit „Übernehmen“ an die Anlage gesendet. Eine Einstellhilfe weist auf abgeschnittene Kurven, hohe Vorlauftemperaturen und Empfehlungen aus dem Abgleich hin.
 
 ### 7. PHP-Befehlsreferenz
 
@@ -89,3 +89,4 @@ Befehl | Beschreibung
 `BHP_DHWOneTimeCharge(int $InstanzID)` | Warmwasser einmal laden
 `BHP_AbgleichNeuStarten(int $InstanzID)` | Messung für den hydraulischen Abgleich neu beginnen
 `BHP_AbgleichErgebnis(int $InstanzID)` | Auswertung des Abgleichs als JSON
+`BHP_AbgleichUebernehmen(int $InstanzID, string $Vorschlag)` | Vorschlag übernehmen: `{"art":"kurve"}` oder `{"art":"ventil","var":<Variablen-ID>}`

@@ -316,6 +316,10 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyString('Rooms', '[]');
         $this->RegisterPropertyInteger('BalanceHours', 48);
         $this->RegisterAttributeString('Abgleich', '{}');
+        // Verlauf uebernommener Aenderungen: [{"t":…, "art":"kurve"|"ventil", "raum":…, "var":…, "stufen":…, "text":…}]
+        $this->RegisterAttributeString('AbgleichLog', '[]');
+        // Empfehlungen der letzten fertigen Messrunde (bleiben waehrend der naechsten Runde abhakbar)
+        $this->RegisterAttributeString('AbgleichLetzte', '{}');
         $this->RegisterTimer('AbgleichTimer', 0, 'BHP_AbgleichSample($_IPS[\'TARGET\']);');
 
         // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
@@ -421,6 +425,10 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SendDebug(__FUNCTION__, $Ident . ' => ' . json_encode($Value), 0);
         if ($Ident === 'AbgleichReset') {
             $this->AbgleichNeuStarten();
+            return;
+        }
+        if ($Ident === 'AbgleichUebernehmen') {
+            $this->AbgleichUebernehmen(is_string($Value) ? $Value : json_encode($Value));
             return;
         }
 
@@ -537,8 +545,57 @@ class BoschHeatpump extends IPSModuleStrict
     /** Nach jeder Aenderung an Ventilen: Messung von vorn beginnen */
     public function AbgleichNeuStarten(): void
     {
+        $e = $this->AbgleichAuswertung();
+        if (($e['status'] ?? '') === 'fertig') {
+            $this->WriteAttributeString('AbgleichLetzte', json_encode(['t' => time(), 'kurve' => $e['kurve'] ?? null,
+                'raeume' => array_map(static fn ($r) => array_intersect_key($r, array_flip(['name', 'var', 'stufe', 'empf'])), $e['raeume'])]));
+        }
         $this->WriteAttributeString('Abgleich', '{}');
         $this->AbgleichSample();
+    }
+
+    /**
+     * Vorschlag uebernehmen. {"art":"kurve"} sendet die vorgeschlagene Auslegungstemperatur an die Anlage,
+     * {"art":"ventil","var":12345} vermerkt, dass das Ventil dieses Raums wie empfohlen gedrosselt wurde.
+     * Beides wird im Verlauf gespeichert, danach beginnt die Messung neu.
+     */
+    public function AbgleichUebernehmen(string $Vorschlag): void
+    {
+        $v = json_decode($Vorschlag, true) ?: [];
+        $ergebnis = $this->AbgleichAuswertung();
+        if ($ergebnis['status'] !== 'fertig') {
+            $ergebnis = $ergebnis['letzte'] ?? [];
+        }
+        $eintrag = null;
+        if (($v['art'] ?? '') === 'kurve') {
+            $richtung = (int) ($ergebnis['kurve']['richtung'] ?? 0);
+            if (isset($ergebnis['offen']) && !in_array('kurve', $ergebnis['offen'], true)) {
+                return;
+            }
+            if ($richtung === 0 || !@$this->GetIDForIdent('T_HK1Auslegungstemperatur')) {
+                return;
+            }
+            $alt = (float) $this->GetValue('T_HK1Auslegungstemperatur');
+            $neu = round($alt) + $richtung;
+            $this->SendEntity('T_HK1Auslegungstemperatur', $neu);
+            $eintrag = ['art' => 'kurve', 'text' => sprintf('Auslegungstemperatur %s → %s °C', round($alt), $neu)];
+        } elseif (($v['art'] ?? '') === 'ventil') {
+            foreach ($ergebnis['raeume'] ?? [] as $raum) {
+                if ((int) ($raum['var'] ?? 0) === (int) ($v['var'] ?? -1) && ($raum['stufe'] ?? 0) > 0
+                    && (!isset($ergebnis['offen']) || in_array((int) $raum['var'], $ergebnis['offen'], true))) {
+                    $eintrag = ['art' => 'ventil', 'raum' => $raum['name'], 'var' => $raum['var'], 'stufen' => $raum['stufe'],
+                        'text' => sprintf('%s: Voreinstellung %d %s zu', $raum['name'], $raum['stufe'], $raum['stufe'] === 1 ? 'Stufe' : 'Stufen')];
+                }
+            }
+        }
+        if ($eintrag === null) {
+            return;
+        }
+        $log = json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [];
+        $log[] = ['t' => time()] + $eintrag;
+        $this->WriteAttributeString('AbgleichLog', json_encode(array_slice($log, -50)));
+        $this->SendDebug(__FUNCTION__, $eintrag['text'], 0);
+        $this->AbgleichNeuStarten();
     }
 
     /** Auswertung als Array (fuer Kachel und Skripte) */
@@ -906,13 +963,29 @@ class BoschHeatpump extends IPSModuleStrict
             'seit'    => $data['start'] ?? null,
             'aussen'  => $n > 0 ? round($data['aussen'] / $n, 1) : null,
             'raeume'  => [],
+            'verlauf' => array_reverse(array_slice(json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [], -10)),
         ];
+        $letzte = json_decode($this->ReadAttributeString('AbgleichLetzte'), true) ?: [];
+        if (isset($letzte['t'])) {
+            $erledigt = array_filter(json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [], static fn ($l) => $l['t'] >= $letzte['t']);
+            $offen = [];
+            if (($letzte['kurve']['richtung'] ?? 0) !== 0 && !array_filter($erledigt, static fn ($l) => $l['art'] === 'kurve')) {
+                $offen[] = 'kurve';
+            }
+            foreach ($letzte['raeume'] as $r) {
+                if (($r['stufe'] ?? 0) > 0 && !array_filter($erledigt, static fn ($l) => ($l['var'] ?? 0) === $r['var'])) {
+                    $offen[] = (int) $r['var'];
+                }
+            }
+            $letzte['offen'] = $offen;
+            $result['letzte'] = $letzte;
+        }
         $ref = null;
         foreach ($rooms as $room) {
             $r = $data['raeume'][(string) $room['Variable']] ?? null;
             $ist = $r && $r['n'] > 0 ? round($r['summe'] / $r['n'], 2) : null;
             $soll = (float) ($room['Target'] ?? 20.5);
-            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2), 'aktuell' => round((float) GetValue((int) $room['Variable']), 1)];
+            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => (int) $room['Variable'], 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2), 'aktuell' => round((float) GetValue((int) $room['Variable']), 1)];
             if ($eintrag['abw'] !== null && ($ref === null || $eintrag['abw'] < $result['raeume'][$ref]['abw'])) {
                 $ref = count($result['raeume']);
             }

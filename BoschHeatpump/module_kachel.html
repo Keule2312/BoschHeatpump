@@ -227,6 +227,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-fort i{display:block;height:100%;background:var(--accent)}
 .ab-schritte{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .ab-knopf{margin-top:10px}
+.ab-erledigt{margin-top:6px;font-size:12.5px;padding:5px 10px}
 @media (max-width:520px){ .ab-tab .soll{display:none} }
 .hk-svg{width:100%;display:block;max-height:340px}
 .hk-svg text{font-size:12px;fill:var(--faint);font-variant-numeric:tabular-nums}
@@ -239,6 +240,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .hk-leg i.o{width:9px;height:9px;border-radius:50%;border:1.6px solid var(--fg)}
 .hk-hinweis{font-size:12.5px;margin-top:8px}
 .hinweis .chip{margin-left:8px;flex:0 0 auto}
+.hinweis:has(.chip){flex-wrap:wrap} .hinweis:has(.chip) > span:not(.muted){flex:1 1 220px}
 .label .tipp{text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)}
 .anlage g[data-geh]:hover .unit,.anlage g[data-geh]:hover .rad-body,.anlage .tank[data-geh]:hover{stroke:var(--accent)}
 .anlage .grill{stroke:var(--line);stroke-width:1.2}
@@ -640,21 +642,32 @@ function abKarte() {
    Bosch-Regelung "Basispunkt Außentemp.": linear vom Basis-Vorlauf bei 20 °C außen bis zur
    Auslegungstemperatur bei der Norm-Außentemperatur (Min. Außentemperatur), + Anhebung, begrenzt durch min/max. */
 const HK = {
-  design: ['T_HK1Auslegungstemperatur', 'Auslegungstemperatur', 'Vorlauf bei Norm-Außentemperatur', 1, 25, 75],
-  base:   ['T_HK1Fusspunkt', 'Basis-Vorlauf', 'Vorlauf bei 20 °C außen', 1, 15, 45],
-  offset: ['T_HK1Temperaturanhebung', 'Anhebung', 'verschiebt die ganze Kurve', 1, -10, 10],
-  min:    ['T_HK1MinVorlauf', 'Mindest-Vorlauf', 'untere Grenze', 1, 15, 50],
-  max:    ['T_HK1MaxVorlauf', 'Höchst-Vorlauf', 'obere Grenze', 1, 25, 75],
-  grenze: ['T_HK1Sommertemperatur', 'Heizgrenze', 'darüber wird nicht geheizt', 1, 10, 30]
+  design: ['T_HK1Auslegungstemperatur', 'Auslegungstemperatur', 'Vorlauf bei Norm-Außentemperatur (Endpunkt)', 1, 25, 75, null],
+  base:   ['T_HK1Fusspunkt', 'Fußpunkt', 'Vorlauf bei 20 °C außen', 1, 15, 45, [1]],
+  komfT:  ['T_HK1KomfortpunktTemp', 'Komfortpunkt', 'Außentemperatur, bei der angehoben wird', 1, -5, 15, [1]],
+  komfA:  ['T_HK1KomfortpunktAnhebung', 'Komfortpunkt-Anhebung', 'mehr Vorlauf in der Übergangszeit', 1, 0, 10, [1]],
+  offset: ['T_HK1Temperaturanhebung', 'Anhebung', 'verschiebt die ganze Kurve', 1, -10, 10, null],
+  min:    ['T_HK1MinVorlauf', 'Mindest-Vorlauf', 'untere Grenze', 1, 15, 50, null],
+  max:    ['T_HK1MaxVorlauf', 'Höchst-Vorlauf', 'obere Grenze', 1, 25, 75, null],
+  grenze: ['T_HK1Sommertemperatur', 'Heizgrenze', 'darüber wird nicht geheizt', 1, 10, 30, null]
 };
+// Regelungsarten laut Bosch-Bedienung (Index = EMS-ESP "HK1 Steuermodus")
+const HK_ARTEN = [[0, 'Außentemperatur geführt', 'Kurve nur über den Endpunkt'], [1, 'Außentemperatur mit Fußpunkt', 'Endpunkt, Fußpunkt und Komfortpunkt'], [3, 'Einzelraumgeführt', 'mit gemessener Raumtemperatur (Raumthermostat nötig)']];
+const HK_MODUS = 'T_HK1Steuermodus';
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
-const hkIst = () => Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)]));
+const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});
+const hkFeldAktiv = (d, modus) => has(d[0]) && (!d[6] || d[6].includes(modus));
 const hkWerte = () => Object.assign(hkIst(), hkEntwurf || {});
 function hkVorlauf(w, aussen) {
   const nat = Number(val('T_MinAussentemperatur') ?? -12);
   if (aussen > w.grenze) return null;
-  const roh = w.base + (w.design - w.base) * (20 - aussen) / (20 - nat) + w.offset;
-  return Math.min(w.max, Math.max(w.min, roh));
+  // ohne Fußpunkt beginnt die Kurve bei 20 °C außen etwa bei der Raumsolltemperatur (Näherung)
+  const fuss = w.modus === 1 ? w.base : Number(val(ROOM) ?? 20);
+  let roh = fuss + (w.design - fuss) * (20 - aussen) / (20 - nat);
+  // Komfortpunkt: Anhebung, die zum Komfortpunkt hin zu- und zu beiden Enden hin abnimmt (Näherung)
+  if (w.modus === 1 && w.komfA > 0 && w.komfT > nat && w.komfT < 20)
+    roh += w.komfA * (aussen >= w.komfT ? (20 - aussen) / (20 - w.komfT) : Math.max(0, (aussen - nat) / (w.komfT - nat)));
+  return Math.min(w.max, Math.max(w.min, roh + w.offset));
 }
 function hkGrafik(ist, neu) {
   const W = 640, H = 300, L = 44, R = 14, T = 14, B = 34;
@@ -679,10 +692,14 @@ function hkGrafik(ist, neu) {
 }
 function hkTipps(w) {
   const t = [], typ = val('T_HK1Heizungstyp'), fbh = typ === 3, ab = V.__ab, k = kennzahlen();
+  const nat = Number(val('T_MinAussentemperatur') ?? -12);
   const sm = val('T_HK1Steuermodus');
-  if (sm !== undefined && sm !== 0 && sm !== 1) t.push(['warn', 'Steuermodus ist nicht außentemperaturgeführt', 'die Kurve wirkt nur bei „Wetter kompensiert“ oder „Basispunkt Außentemp.“', null]);
+  if (w.modus === 3) t.push(['info', 'Einzelraumgeführt', 'braucht ein Raumthermostat aus dem Zubehör – ohne zählt nur die Kurve', null]);
+  else if (w.modus !== 0 && w.modus !== 1) t.push(['warn', 'Regelungsart ist nicht außentemperaturgeführt', 'die Kurve wirkt nur bei „Außentemperatur geführt“ oder „mit Fußpunkt“', {modus: 1}]);
+  if (w.modus === 0) t.push(['info', 'Ohne Fußpunkt', 'Übergangszeit und kalte Tage lassen sich nur gemeinsam verstellen – mit Fußpunkt getrennt', {modus: 1}]);
+  if (w.modus === 1 && w.komfA > 0 && (w.komfT <= nat || w.komfT >= w.grenze)) t.push(['info', 'Komfortpunkt außerhalb des Heizbereichs', 'er sollte zwischen Norm-Außentemperatur und Heizgrenze liegen', null]);
   if (ab && ab.status === 'fertig' && ab.kurve && ab.kurve.richtung !== 0) t.push(['info', 'Aus dem Abgleich', ab.kurve.text, {design: w.design + ab.kurve.richtung}]);
-  if (w.min > w.base) t.push(['info', 'Mindest-Vorlauf liegt über dem Basis-Vorlauf', `bei milden Temperaturen gilt ${num(w.min, 0)} °C – die Kurve ist unten abgeschnitten`, null]);
+  if (w.modus === 1 && w.min > w.base) t.push(['info', 'Mindest-Vorlauf liegt über dem Fußpunkt', `bei milden Temperaturen gilt ${num(w.min, 0)} °C – die Kurve ist unten abgeschnitten`, null]);
   if (fbh && w.design > 40) t.push(['info', 'Für Fußbodenheizung recht hoch', 'üblich sind 30–35 °C bei Norm-Außentemperatur', null]);
   if (!fbh && w.design > 55) t.push(['info', 'Für eine Wärmepumpe recht hoch', 'jedes Grad weniger spart ca. 2,5 % Strom', null]);
   if (w.max < w.design) t.push(['warn', 'Höchst-Vorlauf unter der Auslegungstemperatur', 'an kalten Tagen wird die Kurve oben abgeschnitten', {max: w.design}]);
@@ -763,10 +780,14 @@ const DETAIL = {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
     const a = Number(val('T_GedaempfteAussen') ?? val('B_Aussentemperatur') ?? 0), nat = Number(val('T_MinAussentemperatur') ?? -12);
     const vIst = hkVorlauf(ist, a), vNeu = hkVorlauf(w, a);
-    const felder = Object.entries(HK).filter(([, d]) => has(d[0])).map(([k, d]) => {
+    const arten = has(HK_MODUS) ? `<div class="sec"><div class="label">Regelungsart</div><div class="hs">${HK_ARTEN.concat(HK_ARTEN.some(a => a[0] === w.modus) ? [] : [[w.modus, String((prof(HK_MODUS).e.find(e => e[0] === w.modus) || [0, '?'])[1]), 'aktuell eingestellt']]).map(([i, n, t]) => {
+      const sel = i === w.modus, alt = hkEntwurf && 'modus' in hkEntwurf && i === ist.modus;
+      return `<button class="hsb ${sel ? 'sel' : 'off'}" data-hkmodus="${i}" style="${glowStyle(sel ? GLOW.heat : '', sel ? .5 : 0)}"><b>${esc(n)}</b><span>${esc(alt ? 'bisher' : t)}</span></button>`;
+    }).join('')}</div></div>` : '';
+    const felder = Object.entries(HK).filter(([, d]) => hkFeldAktiv(d, w.modus)).map(([k, d]) => {
       const geaendert = hkEntwurf && k in hkEntwurf;
-      return `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">${d[1]}</div><div class="meta">${d[2]}${geaendert ? ' · bisher ' + num(ist[k], 0) + ' °C' : ''}</div></div>
-        <span class="step"><button data-hk="${k}" data-d="-1" aria-label="weniger">−</button><output>${num(w[k], 0)} ${k === 'offset' ? 'K' : '°C'}</output><button data-hk="${k}" data-d="1" aria-label="mehr">+</button></span></div>`;
+      return `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">${d[1]}</div><div class="meta">${d[2]}${geaendert ? ' · bisher ' + num(ist[k], 0) + (k === 'offset' || k === 'komfA' ? ' K' : ' °C') : ''}</div></div>
+        <span class="step"><button data-hk="${k}" data-d="-1" aria-label="weniger">−</button><output>${num(w[k], 0)} ${k === 'offset' || k === 'komfA' ? 'K' : '°C'}</output><button data-hk="${k}" data-d="1" aria-label="mehr">+</button></span></div>`;
     }).join('');
     let wirkung = '';
     if (hkEntwurf && vIst !== null && vNeu !== null) {
@@ -777,14 +798,14 @@ const DETAIL = {
     const tipps = hkTipps(w).map(([c, t, x, vorschlag]) => `<div class="hinweis ${c}"><b>${c === 'warn' ? 'Achtung' : 'Tipp'}</b><span>${esc(t)}</span><span class="muted">${esc(x)}</span>${vorschlag ? `<button class="chip" data-hkvorschlag='${JSON.stringify(vorschlag)}'>als Entwurf</button>` : ''}</div>`).join('');
     const unter = `Soll-Vorlauf ${val('T_HK1BerechneteVorlauf') !== undefined ? fmt('T_HK1BerechneteVorlauf') : '–'} bei ${num(a, 1)} °C außen${hkEntwurf ? ' · Entwurf, noch nicht gesendet' : ''}`;
     return rahmen('Heizkurve', esc(unter),
-      `<div class="sec">${hkGrafik(ist, neu)}<div class="muted hk-hinweis">Verlauf genähert: linear vom Basis-Vorlauf bei 20 °C bis zur Auslegungstemperatur bei ${num(nat, 0)} °C. Der Punkt zeigt den Sollwert, den das Thermostat tatsächlich berechnet.</div></div>` +
-      `<div class="sec"><div class="label">Einstellen</div><div class="rows">${felder}</div>${wirkung}</div>` +
+      `<div class="sec">${hkGrafik(ist, neu)}<div class="muted hk-hinweis">Verlauf genähert: ${w.modus === 1 ? 'vom Fußpunkt bei 20 °C' + (w.komfA > 0 ? ' über den Komfortpunkt' : '') : 'von etwa der Raumsolltemperatur bei 20 °C'} bis zur Auslegungstemperatur bei ${num(nat, 0)} °C${w.modus === 3 ? ', dazu der Raumeinfluss' : ''}. Der Punkt zeigt den Sollwert, den das Thermostat tatsächlich berechnet.</div></div>` +
+      arten + `<div class="sec"><div class="label">Einstellen</div><div class="rows">${felder}</div>${wirkung}</div>` +
       (tipps ? `<div class="sec"><div class="label">Einstellhilfe</div>${tipps}</div>` : '') +
       `<div class="sec"><div class="label">So stellst du die Kurve ein</div><ol class="ab-schritte">
         <li>Immer nur in kleinen Schritten ändern: 1 K an der Auslegungstemperatur.</li>
         <li>Danach 1–2 Tage warten, bei Fußbodenheizung eher 2 Tage – das Haus reagiert langsam.</li>
         <li>Ist es überall zu warm: absenken. Jedes Grad weniger Vorlauf spart ca. 2,5 % Strom.</li>
-        <li>Nur bei Kälte zu kalt: Auslegungstemperatur anheben. Nur in der Übergangszeit zu kalt: Basis-Vorlauf anheben.</li>
+        <li>Nur bei Kälte zu kalt: Auslegungstemperatur anheben. Nur in der Übergangszeit zu kalt: Fußpunkt anheben oder den Komfortpunkt nutzen (Regelungsart „mit Fußpunkt“).</li>
         <li>Ist es nur in einzelnen Räumen zu warm, hilft der hydraulische Abgleich, nicht die Kurve.</li></ol></div>`);
   },
   ab() {
@@ -795,21 +816,30 @@ const DETAIL = {
     const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
       : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ''}`;
     const k = ab.kurve;
-    const kurve = k ? `<div class="hinweis ${k.richtung === 0 ? 'ok' : 'info'}"><b>${fertig ? 'Empfehlung' : 'vorläufig'}</b><span>${esc(k.text)}</span><span class="muted">${esc(k.vorschlag || '')}</span></div>` : '';
-    const zeilen = ab.raeume.map(r => `<tr class="${r.ref ? 'ref' : 's' + (r.stufe || 0)}"><td><b>${esc(r.name || 'Raum')}</b><div class="e">${esc(r.empf || '')}</div></td>
+    const gedrosselt = r => (ab.verlauf || []).filter(v => v.art === 'ventil' && v.var === r.var).reduce((s, v) => s + (v.stufen || 0), 0);
+    const verlauf = (ab.verlauf || []).length ? `<div class="sec"><div class="label">Verlauf</div><div class="rows">${ab.verlauf.map(v => zeileX(v.text, new Date(v.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + new Date(v.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), v.art === 'kurve' ? 'Heizkurve' : 'Ventil')).join('')}</div></div>` : '';
+    const kurve = k ? `<div class="hinweis ${k.richtung === 0 ? 'ok' : 'info'}"><b>${fertig ? 'Empfehlung' : 'vorläufig'}</b><span>${esc(k.text)}</span><span class="muted">${esc(k.vorschlag || '')}</span>${fertig && k.richtung !== 0 ? `<button class="chip active" data-abuebernehmen='{"art":"kurve"}'>Übernehmen</button>` : ''}</div>` : '';
+    const zeilen = ab.raeume.map(r => `<tr class="${r.ref ? 'ref' : 's' + (r.stufe || 0)}"><td><b>${esc(r.name || 'Raum')}</b><div class="e">${esc(r.empf || '')}</div>${fertig && r.stufe > 0 ? `<button class="chip ab-erledigt" data-abuebernehmen='{"art":"ventil","var":${Number(r.var)}}'>Erledigt – gedrosselt</button>` : ''}${gedrosselt(r) ? `<div class="j">bisher ${gedrosselt(r)} ${gedrosselt(r) === 1 ? 'Stufe' : 'Stufen'} gedrosselt</div>` : ''}</td>
       <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">jetzt ${num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C</td>
       <td class="z"><b>${r.abw === null ? '–' : (r.abw > 0 ? '+' : '') + num(r.abw, 1) + ' K'}</b></td></tr>`).join('');
+    // Empfehlungen der letzten Runde, die noch nicht erledigt sind (nach dem ersten "Erledigt" beginnt die Messung neu)
+    const lz = !fertig && ab.letzte && ab.letzte.offen && ab.letzte.offen.length ? ab.letzte : null;
+    const offen = lz ? `<div class="sec"><div class="label">Noch offen aus der letzten Runde</div>${lz.offen.map(o => {
+      if (o === 'kurve') return `<div class="hinweis info"><b>Heizkurve</b><span>${esc(lz.kurve.text)}</span><span class="muted">${esc(lz.kurve.vorschlag || '')}</span><button class="chip active" data-abuebernehmen='{"art":"kurve"}'>Übernehmen</button></div>`;
+      const r = lz.raeume.find(x => x.var === o);
+      return r ? `<div class="hinweis warn"><b>${esc(r.name)}</b><span>${esc(r.empf)}</span><span class="muted"></span><button class="chip" data-abuebernehmen='{"art":"ventil","var":${Number(r.var)}}'>Erledigt – gedrosselt</button></div>` : '';
+    }).join('')}</div>` : '';
     return rahmen('Hydraulischer Abgleich', unter,
-      `<div class="sec">${fertig ? '' : `<div class="ab-fort"><i style="width:${anteil}%"></i></div>`}</div>` +
-      `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="rows">${zeile('T_HK1Auslegungstemperatur', {name: 'Auslegungstemperatur'})}${zeile('T_HK1Fusspunkt', {name: 'Basis-Vorlauf'})}</div></div>` +
+      `<div class="sec">${fertig ? '' : `<div class="ab-fort"><i style="width:${anteil}%"></i></div>`}</div>` + offen +
+      `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="rows">${zeile('T_HK1Auslegungstemperatur', {name: 'Auslegungstemperatur'})}${zeile('T_HK1Fusspunkt', {name: 'Fußpunkt'})}</div></div>` +
       `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
         <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger.</li>
-        <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht. Die Messung beginnt danach von selbst neu.</li>
-        <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung um eine Stufe drosseln und „Messung neu starten“.</li>
+        <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht („Übernehmen“ beim Vorschlag). Die Messung beginnt danach von selbst neu.</li>
+        <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung drosseln und beim Raum „Erledigt“ tippen – die Messung beginnt dann neu.</li>
         <li>Wiederholen, bis alle Räume passen – immer nur eine Änderung pro Runde.</li></ol>
-        <button class="chip ab-knopf" data-act="abReset">Messung neu starten</button></div>`);
+        <button class="chip ab-knopf" data-act="abReset">Messung neu starten</button></div>` + verlauf);
   },
   alle() {
     const gruppen = {};
@@ -875,13 +905,27 @@ document.addEventListener('click', e => {
     if (!Object.keys(hkEntwurf).length) hkEntwurf = null;
     return zeichnen();
   }
+  const hm = e.target.closest('[data-hkmodus]');
+  if (hm) {
+    hkEntwurf = Object.assign({}, hkEntwurf, {modus: Number(hm.dataset.hkmodus)});
+    if (hkEntwurf.modus === hkIst().modus) delete hkEntwurf.modus;
+    if (!Object.keys(hkEntwurf).length) hkEntwurf = null;
+    return zeichnen();
+  }
   const hv = e.target.closest('[data-hkvorschlag]');
   if (hv) { hkEntwurf = Object.assign({}, hkEntwurf, JSON.parse(hv.dataset.hkvorschlag)); return zeichnen(); }
   const ha = e.target.closest('[data-hkact]');
   if (ha) {
     const e2 = hkEntwurf; hkEntwurf = null;
-    if (ha.dataset.hkact === 'senden' && e2) Object.entries(e2).forEach(([k, v]) => setzen(HK[k][0], v));
+    if (ha.dataset.hkact === 'senden' && e2) Object.entries(e2).forEach(([k, v]) => setzen(k === 'modus' ? HK_MODUS : HK[k][0], v));
     return zeichnen();
+  }
+  const abu = e.target.closest('[data-abuebernehmen]');
+  if (abu) {
+    if (typeof requestAction === 'function') requestAction('AbgleichUebernehmen', abu.dataset.abuebernehmen);
+    else (window.__aktionen = window.__aktionen || []).push(['AbgleichUebernehmen', abu.dataset.abuebernehmen]);
+    abu.disabled = true; abu.textContent = 'übernommen – Messung beginnt neu';
+    return;
   }
   const act = e.target.closest('[data-act]');
   if (act && act.dataset.act === 'abReset') {
