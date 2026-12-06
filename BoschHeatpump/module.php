@@ -253,7 +253,9 @@ class BoschHeatpump extends IPSModuleStrict
         // Luft/Wasser-WP: Sole- und Brennerwerte immer 0, curburnpow doppelt zu hpcompspd
         'B_SoleIn', 'B_SoleAus', 'B_Solepumpendrehzahl', 'B_BrennerStarts', 'B_BrennerLaufzeit', 'B_HeizlaufzeitMin', 'B_AktuelleBrennerLeist', 'B_MaxBrennerLeistung', 'B_MaxKesselpumpe', 'B_MinKesselpumpe', 'B_Hauptpumpe', 'B_ModulationHauptpumpe',
     ];
-    private const ABGLEICH_TAKT = 600;   // Sekunden zwischen zwei Messungen der Raumtemperaturen
+    private const ABGLEICH_TAKT = 600;        // Sekunden zwischen zwei Messungen der Raumtemperaturen
+    private const ABGLEICH_EINSCHWINGEN = 6;  // Stunden nach einer Aenderung, die nicht mitgezaehlt werden
+    private const ABGLEICH_MAX_ALTER = 3;     // Stunden: aeltere Fuehlerwerte gelten als ausgefallen
     private const MQTT_SERVER = '{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}';
 
     // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
@@ -269,7 +271,7 @@ class BoschHeatpump extends IPSModuleStrict
         'BHP.Percent'  => [VARIABLETYPE_INTEGER, 'Intensity',   ' %',     0,   100,    1,    0],
         'BHP.RPM'      => [VARIABLETYPE_INTEGER, 'Gear',        ' rpm',   0,   9000,   1,    0],
         'BHP.mbar'     => [VARIABLETYPE_INTEGER, 'Gauge',       ' mbar',  0,   1000,   10,   0],
-        'BHP.lh'       => [VARIABLETYPE_FLOAT,   'Drops',       ' l/h',   0,   5000,   0.1,  1],
+        'BHP.lh'       => [VARIABLETYPE_FLOAT,   'Drops',       ' l/h',   0,   5000,   1,    0],
         'BHP.lmin'     => [VARIABLETYPE_FLOAT,   'Drops',       ' l/min', 0,   100,    0.1,  1],
         'BHP.Kmin'     => [VARIABLETYPE_INTEGER, 'Clock',       ' Kmin',  0,   1000,   10,   0],
         'BHP.TempDiff' => [VARIABLETYPE_FLOAT,   'Temperature', ' K',     -20, 20,     0.5,  1],
@@ -522,19 +524,31 @@ class BoschHeatpump extends IPSModuleStrict
         $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
         // Heizkurve geaendert -> neue Messrunde (die alten Werte gelten fuer die alte Kurve)
         $kurve = $this->AbgleichKurve();
+        if (isset($data['start'], $data['kurve']) && $data['kurve'] !== $kurve) {
+            // Heizkurve von Hand oder am Thermostat geaendert: im Verlauf vermerken
+            $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (' . str_replace('/', ' / ', $kurve) . ')']);
+        }
         if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve) {
             $data = ['start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
         }
+        unset($data['pause'], $data['einschwingen']);
         if (!$this->AbgleichHeizzeit()) {
             $data['pause'] = true;
+        } elseif (time() - $data['start'] < self::ABGLEICH_EINSCHWINGEN * 3600) {
+            // nach einer Aenderung braucht das Haus einige Stunden, bis sich die Raumtemperaturen einpendeln
+            $data['einschwingen'] = true;
         } else {
-            unset($data['pause']);
             $data['n']++;
             $data['aussen'] += @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : 0.0;
             foreach ($rooms as $room) {
-                $key = (string) $room['Variable'];
+                $id = (int) $room['Variable'];
+                // ausgefallener Fuehler (Batterie, Funk): alten Wert nicht mitzaehlen
+                if (time() - (int) IPS_GetVariable($id)['VariableUpdated'] > self::ABGLEICH_MAX_ALTER * 3600) {
+                    continue;
+                }
+                $key = (string) $id;
                 $data['raeume'][$key] ??= ['summe' => 0.0, 'n' => 0];
-                $data['raeume'][$key]['summe'] += (float) GetValue($room['Variable']);
+                $data['raeume'][$key]['summe'] += (float) GetValue($id);
                 $data['raeume'][$key]['n']++;
             }
         }
@@ -591,11 +605,20 @@ class BoschHeatpump extends IPSModuleStrict
         if ($eintrag === null) {
             return;
         }
+        $this->AbgleichLog($eintrag);
+        if ($eintrag['art'] === 'kurve') {
+            // Kurve schon im Verlauf -> die automatische Erkennung soll sie nicht noch einmal eintragen
+            $this->WriteAttributeString('Abgleich', '{}');
+        }
+        $this->AbgleichNeuStarten();
+    }
+
+    private function AbgleichLog(array $eintrag): void
+    {
         $log = json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [];
         $log[] = ['t' => time()] + $eintrag;
         $this->WriteAttributeString('AbgleichLog', json_encode(array_slice($log, -50)));
-        $this->SendDebug(__FUNCTION__, $eintrag['text'], 0);
-        $this->AbgleichNeuStarten();
+        $this->SendDebug('Abgleich', $eintrag['text'], 0);
     }
 
     /** Auswertung als Array (fuer Kachel und Skripte) */
@@ -958,6 +981,7 @@ class BoschHeatpump extends IPSModuleStrict
         $result = [
             'status'  => $stunden >= $ziel ? 'fertig' : ($n > 0 ? 'misst' : 'wartet'),
             'pause'   => !empty($data['pause']),
+            'einschwingen' => !empty($data['einschwingen']) ? max(0, round(self::ABGLEICH_EINSCHWINGEN - (time() - (int) $data['start']) / 3600, 1)) : 0,
             'stunden' => $stunden,
             'ziel'    => $ziel,
             'seit'    => $data['start'] ?? null,
@@ -985,7 +1009,9 @@ class BoschHeatpump extends IPSModuleStrict
             $r = $data['raeume'][(string) $room['Variable']] ?? null;
             $ist = $r && $r['n'] > 0 ? round($r['summe'] / $r['n'], 2) : null;
             $soll = (float) ($room['Target'] ?? 20.5);
-            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => (int) $room['Variable'], 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2), 'aktuell' => round((float) GetValue((int) $room['Variable']), 1)];
+            $id = (int) $room['Variable'];
+            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => $id, 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2),
+                'aktuell' => round((float) GetValue($id), 1), 'ausfall' => time() - (int) IPS_GetVariable($id)['VariableUpdated'] > self::ABGLEICH_MAX_ALTER * 3600];
             if ($eintrag['abw'] !== null && ($ref === null || $eintrag['abw'] < $result['raeume'][$ref]['abw'])) {
                 $ref = count($result['raeume']);
             }

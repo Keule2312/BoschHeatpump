@@ -43,7 +43,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .brand .s{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 
 .sec{display:flex;flex-direction:column;gap:8px}
-.label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:color-mix(in srgb,var(--muted) 80%,var(--fg))}
 .muted{color:var(--muted)}
 
 /* Betriebsart-Knöpfe wie die Hausszenen */
@@ -222,13 +222,16 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
 .ab-tab td.z{text-align:right;white-space:nowrap}
 .ab-tab .e,.ab-tab .j{font-size:12.5px;color:var(--muted)}
+.ww-tab tr.aktiv td{background:color-mix(in srgb,var(--dhw) 9%,transparent)} .ww-tab td.z .step{justify-content:flex-end}
 .ab-tab tr.s1 .e{color:var(--warn)} .ab-tab tr.s2 .e{color:var(--bad)} .ab-tab tr.ref .e{color:var(--ok)}
 .ab-fort{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:8px}
 .ab-fort i{display:block;height:100%;background:var(--accent)}
 .ab-schritte{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .ab-knopf{margin-top:10px}
 .ab-erledigt{margin-top:6px;font-size:12.5px;padding:5px 10px}
-@media (max-width:520px){ .ab-tab .soll{display:none} }
+@media (max-width:520px){ .ab-tab .soll{display:none}
+  .ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+  .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
 .hk-svg{width:100%;display:block;max-height:340px}
 .hk-svg text{font-size:12px;fill:var(--faint);font-variant-numeric:tabular-nums}
 .hk-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:6px}
@@ -325,6 +328,7 @@ function design(){
 
 /* ---- Zustand und Kennzahlen ---- */
 function modus() {
+  if (/abtau|defrost/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase())) return {k: 'frost', t: 'Abtauen'};
   if (on('T_HK1KuehlungAn')) return {k: 'cool', t: 'Kühlen'};
   if (on('B_WarmwasserAktiv')) return {k: 'dhw', t: 'Warmwasser'};
   if (on('B_HeizenAktiv')) return {k: 'heat', t: 'Heizen'};
@@ -344,8 +348,14 @@ function kennzahlen() {
   const copJetzt = on('B_KompressorAktiv') && val('B_COPAktuell') > 0 ? val('B_COPAktuell') : null;
   return {spread, spreadSoll, copH, copW, copK, takt, copJetzt};
 }
+const WW_MODI = {komfort: ['Komfort', 'B_WWKGewaehltTemp', 'B_WWKKomfortStopp'], eco: ['Eco', 'B_WWKUntereTemp', 'B_WWKEcoStopp'], ecoplus: ['Eco+', 'B_WWKECOPlusTemp', 'B_WWKEcoPlusStopp']};
+function wwModus() {
+  const t = String(fmt('T_WWKModustyp')).toLowerCase(), b = val('T_WWKBetriebsart');
+  const k = /eco\s*\+|ecoplus/.test(t) ? 'ecoplus' : /eco/.test(t) ? 'eco' : /komfort|comfort/.test(t) ? 'komfort' : b === 1 ? 'ecoplus' : b === 2 ? 'eco' : b === 3 ? 'komfort' : null;
+  return k ? {k, name: WW_MODI[k][0], start: val(WW_MODI[k][1]), stopp: val(WW_MODI[k][2])} : null;
+}
 function hinweise() {
-  const k = kennzahlen(), h = [], pr = val('B_Systemdruck'), wt = val('B_WWKInternTemp'), ws = val('B_WWKGewaehltTemp');
+  const k = kennzahlen(), h = [], pr = val('B_Systemdruck'), wt = val('B_WWKInternTemp'), wm = wwModus(), ws = wm ? wm.start : undefined;
   if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv', '']);
   if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
   if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
@@ -362,7 +372,7 @@ function hinweise() {
   if (sh !== undefined && sh > 12) h.push(['info', 'Viele Kompressorstarts heute', sh + (shw ? ' · davon ' + shw + ' Warmwasser' : '')]);
   if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
   if (on('B_HeizenAktiv') && on('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
-  if (wt !== undefined && ws !== undefined && wt < ws - 5 && !on('B_WarmwasserAktiv')) h.push(['info', 'Warmwasser unter Soll', num(ws - wt, 1) + ' K']);
+  if (wt !== undefined && ws !== undefined && wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden')) h.push(['info', 'Warmwasser unter Starttemperatur, lädt aber nicht', num(wt, 1) + ' °C · Start ' + wm.name + ' ' + num(ws, 0) + ' °C']);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', 'COP Heizen niedrig', num(k.copH, 2)]);
   if (on('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv', '']);
   if (on('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv', '']);
@@ -396,7 +406,9 @@ function steuer(id) {
   if (m.t === 0) return `<label class="switch"><input type="checkbox" data-set="${id}" ${v ? 'checked' : ''} aria-label="${esc(m.n)}"><span></span></label>`;
   if (p.e) return `<select data-set="${id}" aria-label="${esc(m.n)}">${p.e.map(e => `<option value="${e[0]}" ${e[0] === v ? 'selected' : ''}>${esc(e[1])}</option>`).join('')}</select>`;
   if (m.t === 3) return `<input class="suche" style="width:150px;padding:7px 9px" data-set="${id}" value="${esc(v ?? '')}" aria-label="${esc(m.n)}">`;
-  return `<span class="step"><button data-step="${id}" data-d="-1" aria-label="weniger">−</button><output>${esc(fmt(id))}</output><button data-step="${id}" data-d="1" aria-label="mehr">+</button></span>`;
+  // ganze Werte ohne ",0" (EMS-ESP-Sollwerte sind meist ganze Grad) – spart Platz in schmalen Kacheln
+  const anzeige = Number.isInteger(v) && p.d > 0 ? num(v, 0) + (p.s ?? '') : fmt(id);
+  return `<span class="step"><button data-step="${id}" data-d="-1" aria-label="${esc(m.n)} verringern">−</button><output>${esc(anzeige)}</output><button data-step="${id}" data-d="1" aria-label="${esc(m.n)} erhöhen">+</button></span>`;
 }
 function chipsFuer(id, label) {
   if (!has(id) || !prof(id).e) return '';
@@ -517,6 +529,7 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <path id="pWW" d="M170 232 H262 V186 H495"/>
     </defs>
     <text class="lbl" x="20" y="28">Außen</text>
+    <rect x="8" y="26" width="160" height="46" rx="8" data-geh="au" style="fill:transparent"><title>Außen öffnen</title></rect>
     <text class="big" x="18" y="60" data-geh="au" data-sv="B_Aussentemperatur">–</text>
     <text class="tag" x="20" y="78" id="sFrost" style="fill:var(--lock)" opacity="0">FROST</text>
     <text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
@@ -568,8 +581,9 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
     </g>
     <text class="lbl" x="184" y="212">Vorlauf</text><text class="val" x="184" y="226" data-sv="B_VorlaufAktuell">–</text>
-    <text class="lbl" x="184" y="262">Rücklauf</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text>
-    <text class="lbl" x="300" y="306">Spreizung <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
+    <text class="lbl" x="184" y="262">Rücklauf WP</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text>
+    <text class="lbl" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
+    <rect x="476" y="128" width="82" height="180" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="494" y="149" width="46" height="122" rx="18"/>
     <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M470 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 V200 H470 Z"/></g></g>
     <text x="517" y="140" text-anchor="middle" class="lbl">Speicher</text>
@@ -632,7 +646,7 @@ function rahmen(titel, unter, inhalt) {
 function abKarte() {
   const ab = V.__ab;
   if (!ab || ab.status === 'keine') return '';
-  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.pause ? 'pausiert · keine Heizzeit' : 'Messung läuft', '', '');
+  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.einschwingen > 0 ? 'Einschwingen' : ab.pause ? 'pausiert · keine Heizzeit' : 'Messung läuft', '', '');
   const n = ab.raeume.filter(r => r.stufe > 0).length + (ab.kurve && ab.kurve.richtung !== 0 ? 1 : 0);
   return karte('ab', 'Abgleich', n ? String(n) : '✓', n ? (ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : 'Räume drosseln') : 'alle Räume passen', n ? GLOW.warn : GLOW.ok, '', n > 0);
 }
@@ -728,9 +742,12 @@ const DETAIL = {
         zeile('T_HK1Urlaubsmodus', {name: 'Urlaubsmodus'}) + zeile('T_HK1Sommerbetrieb', {name: 'Sommerbetrieb'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1 (Heizkreis)'}), true));
   },
   ww() {
-    return rahmen('Warmwasser', `${esc(fmt('B_WWKInternTemp'))} · Soll ${esc(fmt('B_WWKGewaehltTemp'))}${on('B_WWKLaden') ? ' · lädt' : ''}`,
+    const wm = wwModus();
+    const modi = Object.entries(WW_MODI).filter(([, d]) => has(d[1])).map(([key, [n, s, e]]) => `<tr class="${wm && wm.k === key ? 'aktiv' : ''}"><td><b>${n}</b>${wm && wm.k === key ? '<div class="j">jetzt aktiv</div>' : ''}</td><td class="z">${steuer(s)}</td><td class="z">${has(e) ? steuer(e) : '–'}</td></tr>`).join('');
+    return rahmen('Warmwasser', `${esc(fmt('B_WWKInternTemp'))}${wm ? ` · ${wm.name}: Start ${num(wm.start, 0)} / Stopp ${num(wm.stopp, 0)} °C` : ''}${on('B_WWKLaden') ? ' · lädt' : ''}`,
       chipsFuer('T_WWKBetriebsart', 'Modus') +
-      `<div class="sec"><div class="label">Temperatur</div>${regler('B_WWKGewaehltTemp', 'Gewählt', 30, 65, 1)}${has('B_WWKEinmalladung') ? `<div class="chips"><button class="chip ${on('B_WWKEinmalladung') ? 'active' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">Einmalladung ${on('B_WWKEinmalladung') ? 'läuft' : 'starten'}</button></div>` : ''}</div>` +
+      (modi ? `<div class="sec"><div class="label">Start- und Stopptemperatur je Modus</div><table class="ab-tab ww-tab"><tr><th>Modus</th><th class="z">Start unter</th><th class="z">Stopp bei</th></tr>${modi}</table><div class="muted hk-hinweis">Unter der Starttemperatur beginnt die Ladung, bei der Stopptemperatur endet sie. Welcher Modus gilt, legt das Zeitprogramm fest.</div></div>` : '') +
+      `<div class="sec">${has('B_WWKEinmalladung') ? `<div class="chips"><button class="chip ${on('B_WWKEinmalladung') ? 'active' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">Einmalladung ${on('B_WWKEinmalladung') ? 'läuft' : 'starten'}</button></div>` : ''}</div>` +
       sec('Status', zeile('B_WWKLaden', {name: 'Ladung', lc: GLOW.dhw}) + zeile('B_WarmwasserAktiv', {name: 'Warmwasser aktiv', lc: GLOW.dhw}) + zeile('B_WWKTempOK', {name: 'Temperatur ok'}) +
         zeile('B_WWKDreiWegeAktiv', {name: '3-Wege-Ventil'}) + zeile('B_WWKExternTemp', {name: 'Temperatur TW1'}) + zeile('B_WWKDurchfluss', {name: 'Durchfluss'}), true) +
       chipsFuer('T_WWKZirkModus', 'Zirkulation') +
@@ -774,7 +791,7 @@ const DETAIL = {
     const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser unter Starttemperatur ohne Ladung · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
   },
   hc() {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
@@ -814,13 +831,14 @@ const DETAIL = {
       `<div class="sec"><div class="muted">In der Instanz unter „Hydraulischer Abgleich“ Räume mit Temperaturvariable und Sollwert anlegen.</div></div>`);
     const fertig = ab.status === 'fertig', anteil = Math.min(100, ab.stunden / ab.ziel * 100);
     const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
+      : ab.einschwingen > 0 ? `Einschwingen nach Änderung · Messung beginnt in ${num(ab.einschwingen, 1)} h`
       : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ''}`;
     const k = ab.kurve;
     const gedrosselt = r => (ab.verlauf || []).filter(v => v.art === 'ventil' && v.var === r.var).reduce((s, v) => s + (v.stufen || 0), 0);
     const verlauf = (ab.verlauf || []).length ? `<div class="sec"><div class="label">Verlauf</div><div class="rows">${ab.verlauf.map(v => zeileX(v.text, new Date(v.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + new Date(v.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), v.art === 'kurve' ? 'Heizkurve' : 'Ventil')).join('')}</div></div>` : '';
     const kurve = k ? `<div class="hinweis ${k.richtung === 0 ? 'ok' : 'info'}"><b>${fertig ? 'Empfehlung' : 'vorläufig'}</b><span>${esc(k.text)}</span><span class="muted">${esc(k.vorschlag || '')}</span>${fertig && k.richtung !== 0 ? `<button class="chip active" data-abuebernehmen='{"art":"kurve"}'>Übernehmen</button>` : ''}</div>` : '';
     const zeilen = ab.raeume.map(r => `<tr class="${r.ref ? 'ref' : 's' + (r.stufe || 0)}"><td><b>${esc(r.name || 'Raum')}</b><div class="e">${esc(r.empf || '')}</div>${fertig && r.stufe > 0 ? `<button class="chip ab-erledigt" data-abuebernehmen='{"art":"ventil","var":${Number(r.var)}}'>Erledigt – gedrosselt</button>` : ''}${gedrosselt(r) ? `<div class="j">bisher ${gedrosselt(r)} ${gedrosselt(r) === 1 ? 'Stufe' : 'Stufen'} gedrosselt</div>` : ''}</td>
-      <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">jetzt ${num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C</td>
+      <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">${r.ausfall ? '<span style="color:var(--bad)">Fühler meldet nichts</span>' : 'jetzt ' + num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C</td>
       <td class="z"><b>${r.abw === null ? '–' : (r.abw > 0 ? '+' : '') + num(r.abw, 1) + ' K'}</b></td></tr>`).join('');
     // Empfehlungen der letzten Runde, die noch nicht erledigt sind (nach dem ersten "Erledigt" beginnt die Messung neu)
     const lz = !fertig && ab.letzte && ab.letzte.offen && ab.letzte.offen.length ? ab.letzte : null;
@@ -835,7 +853,7 @@ const DETAIL = {
       `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
-        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger.</li>
+        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger. Die ersten 6 h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>
         <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht („Übernehmen“ beim Vorschlag). Die Messung beginnt danach von selbst neu.</li>
         <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung drosseln und beim Raum „Erledigt“ tippen – die Messung beginnt dann neu.</li>
         <li>Wiederholen, bis alle Räume passen – immer nur eine Änderung pro Runde.</li></ol>
@@ -845,7 +863,7 @@ const DETAIL = {
     const gruppen = {};
     Object.keys(M).forEach(id => (gruppen[M[id].c] ||= []).push(id));
     return rahmen('Alle Werte', `${Object.keys(M).length} Variablen`,
-      `<input class="suche" type="search" id="q" placeholder="Variable suchen …" value="${esc(suche)}">` +
+      `<input class="suche" type="search" id="q" aria-label="Variable suchen" placeholder="Variable suchen …" value="${esc(suche)}">` +
       Object.entries(gruppen).map(([c, ids]) => `<div class="sec" data-gruppe><div class="label">${esc(CATS[c] || c)}</div><div class="rows zwei">${ids.map(i => zeile(i)).join('')}</div></div>`).join(''));
   }
 };
