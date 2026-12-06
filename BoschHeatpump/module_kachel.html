@@ -404,6 +404,12 @@ function zeile(id, opts = {}) {
   return `<div class="row ${leuchtet ? 'on' : ''}" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
     <span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta}</div>${steuer(id)}</div>`;
 }
+// Werte, die nur bei eingeschwungenem Kompressor gelten (ab 10 min Laufzeit): statt "0" einen Hinweis zeigen
+function zeileLauf(id, opts) {
+  if (!has(id)) return '';
+  if (val(id) > 0) return zeile(id, opts);
+  return zeileX(opts.name || M[id].n, '–', on('B_KompressorAktiv') ? 'Kompressor läuft an – gültig ab 10 min Laufzeit' : 'nur bei laufendem Kompressor');
+}
 function zeileX(name, wert, meta = '') {
   return `<div class="row"><span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div><span class="wert">${wert}</span></div>`;
 }
@@ -785,9 +791,9 @@ const DETAIL = {
     return rahmen('Wärmepumpe', comp ? `${esc(fmt('B_Kompressorleistung'))} · ${esc(fmt('B_Kompressordrehzahl'))}` : 'Kompressor aus',
       chipsFuer('B_Silentmodus', 'Silentmodus') +
       sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Wärmeleistung'}) +
-        zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeile('B_COPAktuell', {name: 'COP jetzt'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
+        zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeileLauf('B_COPAktuell', {name: 'COP jetzt'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}), true) +
-      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
+      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
         zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
       sec('Kältekreis', ['B_TC0', 'B_TC1', 'B_TC3', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_TL2', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
       sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true));
@@ -801,11 +807,11 @@ const DETAIL = {
       <div class="bar-h"><span>Wärme</span><span>${num(w, 0)} kWh</span></div><div class="track"><i style="width:${w / max * 100}%"></i></div>
       <div class="bar-h" style="margin-top:6px"><span>Strom</span><span>${num(s, 0)} kWh</span></div><div class="track"><i class="strom" style="width:${s / max * 100}%"></i></div></div>`).join('');
     const ext = has('X_StromInnen') ? sec('Externe Stromzähler', zeile('X_LeistungInnen', {name: 'Leistung Innenmodul'}) + zeile('X_LeistungAussen', {name: 'Leistung Außenmodul'}) +
-        zeile('X_COPJetztExtern', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ gemessene Leistung'}) + zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
+        zeileLauf('X_COPJetztExtern', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ gemessene Leistung'}) + zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
         zeile('X_COPExtern', {name: 'Arbeitszahl', meta: 'seit Beginn der Zählung, inkl. Pumpen und Regelung'}), true) : '';
     return rahmen('Effizienz', `Arbeitszahl ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
       ext + `<div class="sec"><div class="label">Wärme und Strom${has('X_StromInnen') ? ' (Aufteilung laut EMS-ESP)' : ''}</div><div class="bars">${bars}</div></div>` +
-      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPAktuell', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ Stromaufnahme Außengerät, ab 10 min Laufzeit'}), true) +
+      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeileLauf('B_COPAktuell', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ Stromaufnahme Außengerät, ab 10 min Laufzeit'}), true) +
       sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
         zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
   },

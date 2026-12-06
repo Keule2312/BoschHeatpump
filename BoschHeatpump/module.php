@@ -967,17 +967,12 @@ class BoschHeatpump extends IPSModuleStrict
      */
     private function Eingeschwungen(): bool
     {
-        $an = @$this->GetIDForIdent('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv');
-        if (!$an) {
-            $this->SetBuffer('KompSeit', '');
+        $id = @$this->GetIDForIdent('B_KompressorAktiv');
+        if (!$id || !$this->GetValue('B_KompressorAktiv')) {
             return false;
         }
-        $seit = $this->GetBuffer('KompSeit');
-        if ($seit === '') {
-            $this->SetBuffer('KompSeit', (string) time());
-            return false;
-        }
-        return time() - (int) $seit >= 600;
+        // Startzeit = letzte Aenderung der Variable "Kompressor aktiv" (uebersteht Modul-Updates und Neustarts)
+        return time() - (int) IPS_GetVariable($id)['VariableChanged'] >= 600;
     }
 
     /** Aktueller COP = thermische Leistung (hppower, kW) / elektrische Leistung (hpcurrpower, W). Anlauf und Abtauen: 0. */
