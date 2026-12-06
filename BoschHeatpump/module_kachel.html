@@ -214,6 +214,19 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage [data-geh]{cursor:pointer}
 .ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
+.ue #ue-unten .rgrid{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
+@media (max-width:520px){ .ue #ue-unten .rgrid.vier{--n:2 !important} }
+.ab-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ab-tab th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:0 8px 6px 0}
+.ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
+.ab-tab td.z{text-align:right;white-space:nowrap}
+.ab-tab .e,.ab-tab .j{font-size:12.5px;color:var(--muted)}
+.ab-tab tr.s1 .e{color:var(--warn)} .ab-tab tr.s2 .e{color:var(--bad)} .ab-tab tr.ref .e{color:var(--ok)}
+.ab-fort{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:8px}
+.ab-fort i{display:block;height:100%;background:var(--accent)}
+.ab-schritte{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);line-height:1.55}
+.ab-knopf{margin-top:10px}
+@media (max-width:520px){ .ab-tab .soll{display:none} }
 .label .tipp{text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)}
 .anlage g[data-geh]:hover .unit,.anlage g[data-geh]:hover .rad-body,.anlage .tank[data-geh]:hover{stroke:var(--accent)}
 .anlage .grill{stroke:var(--line);stroke-width:1.2}
@@ -327,6 +340,9 @@ function hinweise() {
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · WP schaltet früher ab']);
     else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Rücklauf mischt in den Vorlauf']);
   }
+  const ab = V.__ab;
+  if (ab && ab.status === 'fertig' && ab.kurve && (ab.kurve.richtung !== 0 || ab.raeume.some(r => r.stufe > 0)))
+    h.push(['info', 'Hydraulischer Abgleich: Empfehlung', ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : ab.raeume.filter(r => r.stufe > 0).length + ' Räume drosseln']);
   if (k.takt !== null && k.takt < 1) h.push(['warn', 'Kompressor taktet häufig', 'mittlere Laufzeit ' + num(k.takt * 60, 0) + ' min je Start']);
   const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute');
   if (sh !== undefined && sh > 12) h.push(['info', 'Viele Kompressorstarts heute', sh + (shw ? ' · davon ' + shw + ' Warmwasser' : '')]);
@@ -409,10 +425,12 @@ function uebersicht() {
   const karten = [
     karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
     karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
+    abKarte(),
     karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '')
-  ].join('');
+  ].filter(Boolean);
+  const anzahl = karten.length;
 
-  return {kopf: kopf(m), betrieb, unten: `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid">${karten}</div></div>`};
+  return {kopf: kopf(m), betrieb, unten: `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid ${anzahl === 4 ? 'vier' : ''}" style="--n:${anzahl}">${karten.join('')}</div></div>`};
 }
 
 /* ---- Anlagengrafik: einmal aufbauen, danach nur Werte und Zustände setzen (Animation läuft durch) ---- */
@@ -596,6 +614,14 @@ function rahmen(titel, unter, inhalt) {
     ${inhalt}</div></div>`;
 }
 
+function abKarte() {
+  const ab = V.__ab;
+  if (!ab || ab.status === 'keine') return '';
+  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.pause ? 'pausiert · keine Heizzeit' : 'Messung läuft', '', '');
+  const n = ab.raeume.filter(r => r.stufe > 0).length + (ab.kurve && ab.kurve.richtung !== 0 ? 1 : 0);
+  return karte('ab', 'Abgleich', n ? String(n) : '✓', n ? (ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : 'Räume drosseln') : 'alle Räume passen', n ? GLOW.warn : GLOW.ok, '', n > 0);
+}
+
 const DETAIL = {
   hk() {
     const k = kennzahlen();
@@ -658,6 +684,30 @@ const DETAIL = {
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
       `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
   },
+  ab() {
+    const ab = V.__ab || {status: 'keine'};
+    if (ab.status === 'keine') return rahmen('Hydraulischer Abgleich', 'keine Räume eingerichtet',
+      `<div class="sec"><div class="muted">In der Instanz unter „Hydraulischer Abgleich“ Räume mit Temperaturvariable und Sollwert anlegen.</div></div>`);
+    const fertig = ab.status === 'fertig', anteil = Math.min(100, ab.stunden / ab.ziel * 100);
+    const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
+      : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ''}`;
+    const k = ab.kurve;
+    const kurve = k ? `<div class="hinweis ${k.richtung === 0 ? 'ok' : 'info'}"><b>${fertig ? 'Empfehlung' : 'vorläufig'}</b><span>${esc(k.text)}</span><span class="muted">${esc(k.vorschlag || '')}</span></div>` : '';
+    const zeilen = ab.raeume.map(r => `<tr class="${r.ref ? 'ref' : 's' + (r.stufe || 0)}"><td><b>${esc(r.name || 'Raum')}</b><div class="e">${esc(r.empf || '')}</div></td>
+      <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">jetzt ${num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C</td>
+      <td class="z"><b>${r.abw === null ? '–' : (r.abw > 0 ? '+' : '') + num(r.abw, 1) + ' K'}</b></td></tr>`).join('');
+    return rahmen('Hydraulischer Abgleich', unter,
+      `<div class="sec">${fertig ? '' : `<div class="ab-fort"><i style="width:${anteil}%"></i></div>`}</div>` +
+      `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="rows">${zeile('T_HK1Auslegungstemperatur', {name: 'Auslegungstemperatur'})}${zeile('T_HK1Fusspunkt', {name: 'Basis-Vorlauf'})}</div></div>` +
+      `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
+      `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
+        <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
+        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger.</li>
+        <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht. Die Messung beginnt danach von selbst neu.</li>
+        <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung um eine Stufe drosseln und „Messung neu starten“.</li>
+        <li>Wiederholen, bis alle Räume passen – immer nur eine Änderung pro Runde.</li></ol>
+        <button class="chip ab-knopf" data-act="abReset">Messung neu starten</button></div>`);
+  },
   alle() {
     const gruppen = {};
     Object.keys(M).forEach(id => (gruppen[M[id].c] ||= []).push(id));
@@ -714,6 +764,12 @@ function setzen(id, v) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-geh]');
   if (g) { ansicht = g.dataset.geh; if (ansicht !== 'alle') suche = ''; const s = document.querySelector('.scroll'); zeichnen(); const n = document.querySelector('.scroll'); if (n && s !== n) n.scrollTop = 0; return; }
+  const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'abReset') {
+    if (typeof requestAction === 'function') requestAction('AbgleichReset', true);
+    V.__ab = Object.assign({}, V.__ab, {status: 'wartet', stunden: 0, raeume: (V.__ab.raeume || []).map(r => Object.assign({}, r, {ist: null, abw: null, empf: '', stufe: 0, ref: false})), kurve: null});
+    return zeichnen();
+  }
   const c = e.target.closest('[data-chip]');
   if (c) return setzen(c.dataset.chip, Number(c.dataset.v));
   const st = e.target.closest('[data-step]');

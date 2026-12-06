@@ -45,6 +45,64 @@
                     "value": 0
                 }
             ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Hydraulic balancing (room temperatures)",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Rooms with a temperature variable and target. Measured every 10 minutes during the heating period only."
+                },
+                {
+                    "type": "List",
+                    "name": "Rooms",
+                    "caption": "Rooms",
+                    "rowCount": 8,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Room",
+                            "name": "Name",
+                            "width": "200px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Temperature variable",
+                            "name": "Variable",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Target °C",
+                            "name": "Target",
+                            "width": "110px",
+                            "add": 20.5,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1,
+                                "minimum": 10,
+                                "maximum": 28
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "BalanceHours",
+                    "caption": "Measuring period",
+                    "suffix": "h",
+                    "minimum": 12,
+                    "maximum": 336
+                }
+            ]
         }
     ],
     "actions": [
@@ -52,6 +110,11 @@
             "type": "Button",
             "caption": "Request update",
             "onClick": "BHP_RequestUpdate($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Restart balancing measurement",
+            "onClick": "BHP_AbgleichNeuStarten($id);"
         }
     ],
     "status": [

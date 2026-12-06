@@ -55,6 +55,15 @@ COP berechnen | COP aus Wärme- und Stromzählern
 Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
 Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
 
+__Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):
+
+Räume mit einer vorhandenen Temperaturvariable und dem gewünschten Sollwert eintragen. Das Modul misst alle 10 Minuten, aber nur in der Heizzeit (nicht im Sommerbetrieb, bei Abwesenheit oder Urlaub), und mittelt über die Messdauer (Standard 48 h). Danach empfiehlt es:
+
+* die Heizkurve so einzustellen, dass der kälteste Raum (Referenzraum) sein Soll gerade erreicht,
+* zu warme Räume am Ventilunterteil bzw. an der Rücklaufverschraubung um eine oder zwei Stufen zu drosseln.
+
+Ändert sich die Heizkurve, beginnt die Messung automatisch neu; nach Änderungen an Ventilen „Messung neu starten“ drücken. Thermostatköpfe sollten dabei ganz offen sein oder fehlen.
+
 ### 5. Statusvariablen und Profile
 
 Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermostat). Profile beginnen mit `BHP.`.
@@ -76,3 +85,5 @@ Befehl | Beschreibung
 `BHP_SetDHWTemp(int $InstanzID, float $Temperatur)` | Warmwasser-Sollwert
 `BHP_SetAbsent(int $InstanzID, bool $Wert)` | Abwesend
 `BHP_DHWOneTimeCharge(int $InstanzID)` | Warmwasser einmal laden
+`BHP_AbgleichNeuStarten(int $InstanzID)` | Messung für den hydraulischen Abgleich neu beginnen
+`BHP_AbgleichErgebnis(int $InstanzID)` | Auswertung des Abgleichs als JSON

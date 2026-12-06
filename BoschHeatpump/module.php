@@ -253,6 +253,7 @@ class BoschHeatpump extends IPSModuleStrict
         // Luft/Wasser-WP: Sole- und Brennerwerte immer 0, curburnpow doppelt zu hpcompspd
         'B_SoleIn', 'B_SoleAus', 'B_Solepumpendrehzahl', 'B_BrennerStarts', 'B_BrennerLaufzeit', 'B_HeizlaufzeitMin', 'B_AktuelleBrennerLeist', 'B_MaxBrennerLeistung', 'B_MaxKesselpumpe', 'B_MinKesselpumpe', 'B_Hauptpumpe', 'B_ModulationHauptpumpe',
     ];
+    private const ABGLEICH_TAKT = 600;   // Sekunden zwischen zwei Messungen der Raumtemperaturen
     private const MQTT_SERVER = '{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}';
 
     // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
@@ -311,6 +312,11 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyBoolean('EnableEnergy', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyInteger('TileDesign', 2);
+        // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …]
+        $this->RegisterPropertyString('Rooms', '[]');
+        $this->RegisterPropertyInteger('BalanceHours', 48);
+        $this->RegisterAttributeString('Abgleich', '{}');
+        $this->RegisterTimer('AbgleichTimer', 0, 'BHP_AbgleichSample($_IPS[\'TARGET\']);');
 
         // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
         $this->RegisterAttributeString('StartsTag', '{}');
@@ -365,6 +371,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SetReceiveDataFilter(empty($filters) ? '.*"Topic":"\x00NONE\x00".*' : '.*"Topic":"(' . implode('|', $filters) . ')".*');
 
         $this->ScheduleNewDay();
+        $this->SetTimerInterval('AbgleichTimer', count($this->AbgleichRooms()) > 0 ? self::ABGLEICH_TAKT * 1000 : 0);
 
         $interval = $this->ReadPropertyInteger('UpdateInterval');
         $this->SetTimerInterval('UpdateTimer', $interval > 0 ? $interval * 1000 : 0);
@@ -412,6 +419,10 @@ class BoschHeatpump extends IPSModuleStrict
     public function RequestAction(string $Ident, mixed $Value): void
     {
         $this->SendDebug(__FUNCTION__, $Ident . ' => ' . json_encode($Value), 0);
+        if ($Ident === 'AbgleichReset') {
+            $this->AbgleichNeuStarten();
+            return;
+        }
 
         if (isset(self::BOILER_ENTITIES[$Ident]) && self::BOILER_ENTITIES[$Ident][3]) {
             $device = 'boiler';
@@ -454,7 +465,7 @@ class BoschHeatpump extends IPSModuleStrict
         $init = json_encode([
             'meta'     => $meta,
             'profiles' => $profiles,
-            'values'   => $this->CollectValues(array_keys($meta)),
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung()],
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $file = match ($this->ReadPropertyInteger('TileDesign')) {
@@ -485,6 +496,55 @@ class BoschHeatpump extends IPSModuleStrict
         }
         // EMS-ESP-Systembefehl "publish": sendet alle Werte sofort neu
         $this->SendPacket($this->ReadPropertyString('TopicPrefix') . '/system/publish', '');
+    }
+
+    // =========================================================================
+    // Hydraulischer Abgleich ueber Raumtemperaturen (thermischer Abgleich)
+    // Vorgehen wie in der Bosch/Buderus-WP-Doku: Thermostate offen, ueber mehrere Tage messen,
+    // Heizkurve auf den kaeltesten Raum einstellen, waermere Raeume am Ventil drosseln.
+    // =========================================================================
+
+    /** Timer (alle 10 min): Raumtemperaturen aufsummieren, solange geheizt wird */
+    public function AbgleichSample(): void
+    {
+        $rooms = $this->AbgleichRooms();
+        if (!$rooms) {
+            return;
+        }
+        $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
+        // Heizkurve geaendert -> neue Messrunde (die alten Werte gelten fuer die alte Kurve)
+        $kurve = $this->AbgleichKurve();
+        if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve) {
+            $data = ['start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
+        }
+        if (!$this->AbgleichHeizzeit()) {
+            $data['pause'] = true;
+        } else {
+            unset($data['pause']);
+            $data['n']++;
+            $data['aussen'] += @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : 0.0;
+            foreach ($rooms as $room) {
+                $key = (string) $room['Variable'];
+                $data['raeume'][$key] ??= ['summe' => 0.0, 'n' => 0];
+                $data['raeume'][$key]['summe'] += (float) GetValue($room['Variable']);
+                $data['raeume'][$key]['n']++;
+            }
+        }
+        $this->WriteAttributeString('Abgleich', json_encode($data));
+        $this->UpdateVisualizationValue(json_encode(['__ab' => $this->AbgleichAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Nach jeder Aenderung an Ventilen: Messung von vorn beginnen */
+    public function AbgleichNeuStarten(): void
+    {
+        $this->WriteAttributeString('Abgleich', '{}');
+        $this->AbgleichSample();
+    }
+
+    /** Auswertung als Array (fuer Kachel und Skripte) */
+    public function AbgleichErgebnis(): string
+    {
+        return json_encode($this->AbgleichAuswertung(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     }
 
     /** Tageswechsel (Timer um Mitternacht): Starts heute auf 0 */
@@ -794,6 +854,105 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $this->SetValue('B_COPAktuell', $cop);
         return ['B_COPAktuell'];
+    }
+
+    /** Konfigurierte Raeume mit gueltiger Temperaturvariable */
+    private function AbgleichRooms(): array
+    {
+        $rooms = json_decode($this->ReadPropertyString('Rooms'), true) ?: [];
+        return array_values(array_filter($rooms, static fn ($r): bool => ($r['Variable'] ?? 0) > 0 && IPS_VariableExists((int) $r['Variable'])));
+    }
+
+    /** Heizkurve (Auslegung, Fusspunkt, Anhebung): aendert sie sich, beginnt die Messung neu */
+    private function AbgleichKurve(): string
+    {
+        $teile = [];
+        foreach (['T_HK1Auslegungstemperatur', 'T_HK1Fusspunkt', 'T_HK1Temperaturanhebung'] as $ident) {
+            $teile[] = @$this->GetIDForIdent($ident) ? (string) $this->GetValue($ident) : '-';
+        }
+        return implode('/', $teile);
+    }
+
+    /** Nur in der Heizzeit messen: nicht aus, nicht Sommer, nicht abwesend/Urlaub */
+    private function AbgleichHeizzeit(): bool
+    {
+        $wert = fn (string $ident) => @$this->GetIDForIdent($ident) ? $this->GetValue($ident) : null;
+        if ($wert('T_HK1Betriebsart') === 0 || $wert('T_Abwesend') || $wert('T_HK1Urlaubsmodus')) {
+            return false;
+        }
+        if (str_contains(mb_strtolower((string) $wert('T_HK1Sommerbetrieb')), 'sommer')) {
+            return false;
+        }
+        $aussen = $wert('T_GedaempfteAussen') ?? $wert('B_Aussentemperatur');
+        $grenze = $wert('T_HK1Sommertemperatur');
+        return $aussen === null || $grenze === null || (float) $aussen < (float) $grenze;
+    }
+
+    private function AbgleichAuswertung(): array
+    {
+        $rooms = $this->AbgleichRooms();
+        if (!$rooms) {
+            return ['status' => 'keine'];
+        }
+        $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
+        $n = (int) ($data['n'] ?? 0);
+        $stunden = round($n * self::ABGLEICH_TAKT / 3600, 1);
+        $ziel = max(12, $this->ReadPropertyInteger('BalanceHours'));
+        $result = [
+            'status'  => $stunden >= $ziel ? 'fertig' : ($n > 0 ? 'misst' : 'wartet'),
+            'pause'   => !empty($data['pause']),
+            'stunden' => $stunden,
+            'ziel'    => $ziel,
+            'seit'    => $data['start'] ?? null,
+            'aussen'  => $n > 0 ? round($data['aussen'] / $n, 1) : null,
+            'raeume'  => [],
+        ];
+        $ref = null;
+        foreach ($rooms as $room) {
+            $r = $data['raeume'][(string) $room['Variable']] ?? null;
+            $ist = $r && $r['n'] > 0 ? round($r['summe'] / $r['n'], 2) : null;
+            $soll = (float) ($room['Target'] ?? 20.5);
+            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2), 'aktuell' => round((float) GetValue((int) $room['Variable']), 1)];
+            if ($eintrag['abw'] !== null && ($ref === null || $eintrag['abw'] < $result['raeume'][$ref]['abw'])) {
+                $ref = count($result['raeume']);
+            }
+            $result['raeume'][] = $eintrag;
+        }
+        if ($ref === null) {
+            return $result;
+        }
+        $refAbw = $result['raeume'][$ref]['abw'];
+        // Raeume: relativ zum kaeltesten Raum (Referenzraum) bewerten
+        foreach ($result['raeume'] as $i => &$raum) {
+            if ($raum['abw'] === null) {
+                $raum['empf'] = 'keine Messwerte';
+                $raum['stufe'] = 0;
+            } elseif ($i === $ref) {
+                $raum['empf'] = 'Referenzraum – Ventil ganz offen lassen';
+                $raum['stufe'] = 0;
+                $raum['ref'] = true;
+            } else {
+                $rel = $raum['abw'] - $refAbw;
+                $raum['stufe'] = $rel > 2 ? 2 : ($rel > 1 ? 1 : 0);
+                $raum['empf'] = $raum['stufe'] === 2 ? 'deutlich zu warm – Voreinstellung zwei Stufen zu'
+                    : ($raum['stufe'] === 1 ? 'zu warm – Voreinstellung eine Stufe zu' : 'passt');
+            }
+        }
+        unset($raum);
+        // Heizkurve: kaeltester Raum soll gerade so sein Soll erreichen
+        $ausl = @$this->GetIDForIdent('T_HK1Auslegungstemperatur') ? (float) $this->GetValue('T_HK1Auslegungstemperatur') : null;
+        $name = $result['raeume'][$ref]['name'];
+        if ($refAbw < -0.5) {
+            $result['kurve'] = ['richtung' => 1, 'text' => str_replace('.', ',', sprintf('Heizkurve anheben – %s erreicht sein Soll nicht (%+.1f K)', $name, $refAbw))];
+        } elseif ($refAbw > 0.5) {
+            $result['kurve'] = ['richtung' => -1, 'text' => str_replace('.', ',', sprintf('Heizkurve absenken – auch der kälteste Raum %s ist zu warm (%+.1f K)', $name, $refAbw))];
+        } else {
+            $result['kurve'] = ['richtung' => 0, 'text' => str_replace('.', ',', sprintf('Heizkurve passt – kältester Raum %s liegt bei %+.1f K', $name, $refAbw))];
+        }
+        if ($ausl !== null && $result['kurve']['richtung'] !== 0) {
+            $result['kurve']['vorschlag'] = sprintf('Auslegungstemperatur %s → %s °C', round($ausl), round($ausl) + $result['kurve']['richtung']);
+        }
+        return $result;
     }
 
     private function ScheduleNewDay(): void

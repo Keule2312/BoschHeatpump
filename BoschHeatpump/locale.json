@@ -11,7 +11,15 @@
             "Tile design": "Kachel-Design",
             "Classic": "Klassisch",
             "Cockpit": "Cockpit",
-            "Light control style": "Wie Lichtsteuerung"
+            "Light control style": "Wie Lichtsteuerung",
+            "Hydraulic balancing (room temperatures)": "Hydraulischer Abgleich (Raumtemperaturen)",
+            "Rooms with a temperature variable and target. Measured every 10 minutes during the heating period only.": "Räume mit Temperaturvariable und Sollwert. Gemessen wird alle 10 Minuten, nur in der Heizzeit.",
+            "Rooms": "Räume",
+            "Room": "Raum",
+            "Temperature variable": "Temperaturvariable",
+            "Target °C": "Soll °C",
+            "Measuring period": "Messdauer",
+            "Restart balancing measurement": "Abgleich-Messung neu starten"
         }
     }
 }
