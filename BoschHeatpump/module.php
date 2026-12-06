@@ -236,6 +236,7 @@ class BoschHeatpump extends IPSModuleStrict
 
     // MQTT Datenfluss (IP-Symcon MQTT Server / Client)
     private const MQTT_TX = '{043EA491-0325-4ADD-8FC2-A30C8EEB4D3F}';
+    private const MQTT_SERVER = '{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}';
 
     // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
     private const PROFILES_NUMERIC = [
@@ -295,8 +296,12 @@ class BoschHeatpump extends IPSModuleStrict
 
         // Kachel-Visualisierung ueber HTML-SDK (module.html)
         $this->SetVisualizationType(1);
+    }
 
-        $this->ConnectParent('{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}');
+    /** IPSModuleStrict: Verbindung zum MQTT-Server (ersetzt ConnectParent) */
+    public function GetCompatibleParents(): string
+    {
+        return json_encode(['type' => 'connect', 'moduleIDs' => [self::MQTT_SERVER]]);
     }
 
     public function Destroy(): void
@@ -503,16 +508,18 @@ class BoschHeatpump extends IPSModuleStrict
 
     private function DecodePayload(string $raw): mixed
     {
-        $decoded = json_decode($raw, true);
-        if (is_array($decoded)) {
-            return $decoded;
-        }
-        // Je nach Symcon-Version kommt der Payload hex-kodiert
+        // IPSModuleStrict: Datenfluss ist hex-kodiert (bin2hex/hex2bin); Klartext als Rueckfall
         if ($raw !== '' && strlen($raw) % 2 === 0 && ctype_xdigit($raw)) {
             $decoded = json_decode((string) hex2bin($raw), true);
             if (is_array($decoded)) {
+                $this->SetBuffer('PayloadHex', '1');
                 return $decoded;
             }
+        }
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            $this->SetBuffer('PayloadHex', '0');
+            return $decoded;
         }
         return null;
     }
@@ -681,7 +688,8 @@ class BoschHeatpump extends IPSModuleStrict
             'QualityOfService' => 0,
             'Retain'           => false,
             'Topic'            => $topic,
-            'Payload'          => $payload,
+            // wie empfangen senden; ohne Empfang Standard von IPSModuleStrict (hex)
+            'Payload'          => $this->GetBuffer('PayloadHex') === '0' ? $payload : bin2hex($payload),
         ]));
         $this->SendDebug(__FUNCTION__, $topic . ' => ' . $payload, 0);
     }
