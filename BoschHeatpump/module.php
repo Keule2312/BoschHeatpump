@@ -82,7 +82,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_VerbrauchKompWWK'        => ['WWK Verbrauch Kompressor',             VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.meter|dhw.nrgconscomp|nrgconsumwwcomp',     'EnergieVerbrauch'],
         'B_VerbrauchEHeizerGesamt'  => ['Verbrauch E-Heizstab gesamt',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metereheat|auxelecheatnrgconstotal|nrgconsumeheattotal', 'EnergieVerbrauch'],
         'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.metereheat|dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
-        'B_COP'                     => ['COP berechnet',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
+        'B_COP'                     => ['Arbeitszahl gesamt',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_COPAktuell'              => ['COP aktuell',                          VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_WWKInternTemp'           => ['WWK interne Temperatur',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp|wwcurtmp',            'Warmwasser'],
         'B_WWKExternTemp'           => ['WWK externe Temperatur TW1',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp2|wwcurtmp2',           'Warmwasser'],
@@ -572,7 +572,7 @@ class BoschHeatpump extends IPSModuleStrict
         unset($data['pause'], $data['einschwingen']);
         if (!$this->AbgleichHeizzeit()) {
             $data['pause'] = true;
-        } elseif (time() - $data['start'] < self::ABGLEICH_EINSCHWINGEN * 3600) {
+        } elseif (time() - $data['start'] < $this->Einschwingzeit() * 3600) {
             // nach einer Aenderung braucht das Haus einige Stunden, bis sich die Raumtemperaturen einpendeln
             $data['einschwingen'] = true;
         } else {
@@ -585,7 +585,7 @@ class BoschHeatpump extends IPSModuleStrict
                     continue;
                 }
                 $key = (string) $id;
-                $ist = (float) GetValue($id);
+                $ist = (float) GetValue($id) + (float) ($room['Offset'] ?? 0);   // Fuehlerkorrektur
                 $data['raeume'][$key] ??= ['summe' => 0.0, 'abw' => 0.0, 'soll' => 0.0, 'n' => 0];
                 $data['raeume'][$key]['summe'] += $ist;
                 // Abweichung zum Soll, das zu diesem Zeitpunkt galt (Heizungs-Soll kann sich aendern)
@@ -936,7 +936,8 @@ class BoschHeatpump extends IPSModuleStrict
     /**
      * PC0 (Waermepumpenkreis bis zum Speicher) hat keinen eigenen Durchflusswert.
      * Naeherung aus abgegebener Kompressorleistung und Spreizung TC3-TC0:
-     * l/h = W / (1,163 Wh/(l*K) * K). Nur bei laufendem Kompressor sinnvoll, sonst 0.
+     * l/h = W / (1,154 Wh/(l*K) * K) – Wasser bei ca. 35 °C (rho 994 kg/m³, c 4,178 kJ/(kg K)); 1,163 gilt fuer 1 kg, nicht 1 Liter.
+     * Mit Frostschutz (Glykol) waere der Wert ca. 10 % zu niedrig. Nur im eingeschwungenen Betrieb sinnvoll, sonst 0.
      */
     private function CalculateFlowPC0(): array
     {
@@ -953,14 +954,33 @@ class BoschHeatpump extends IPSModuleStrict
         $power = (float) $this->GetValue('B_Kompressorleistung') * 1000;
         $spread = (float) $this->GetValue($flowSensor) - (float) $this->GetValue('B_TC0');
         $flow = 0.0;
-        if ($this->GetValue('B_KompressorAktiv') && $power > 0 && $spread >= 1) {
-            $flow = round($power / (1.163 * $spread));
+        if ($this->Eingeschwungen() && $power > 0 && $spread >= 1) {
+            $flow = round($power / (1.154 * $spread));
         }
         $this->SetValue('B_DurchflussPC0Berechnet', $flow);
         return ['B_DurchflussPC0Berechnet'];
     }
 
-    /** Aktueller COP = thermische Leistung (hppower, kW) / elektrische Leistung (hpcurrpower, W). Beim Abtauen 0. */
+    /**
+     * Kompressor laeuft seit mindestens 10 Minuten: erst dann sind Leistung, Spreizung und COP aussagekraeftig
+     * (Anlaufphase: Verdichter, Waermetauscher und Wasser noch nicht im Gleichgewicht).
+     */
+    private function Eingeschwungen(): bool
+    {
+        $an = @$this->GetIDForIdent('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv');
+        if (!$an) {
+            $this->SetBuffer('KompSeit', '');
+            return false;
+        }
+        $seit = $this->GetBuffer('KompSeit');
+        if ($seit === '') {
+            $this->SetBuffer('KompSeit', (string) time());
+            return false;
+        }
+        return time() - (int) $seit >= 600;
+    }
+
+    /** Aktueller COP = thermische Leistung (hppower, kW) / elektrische Leistung (hpcurrpower, W). Anlauf und Abtauen: 0. */
     private function CalculateCOPNow(): array
     {
         foreach (['B_COPAktuell', 'B_Kompressorleistung', 'B_AktKompressorleistung', 'B_KompressorAktiv'] as $ident) {
@@ -972,7 +992,7 @@ class BoschHeatpump extends IPSModuleStrict
         $electric = (float) $this->GetValue('B_AktKompressorleistung');
         $activity = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
         $cop = 0.0;
-        if ($this->GetValue('B_KompressorAktiv') && $electric > 50 && $thermal > 0 && !preg_match('/abtau|defrost/', $activity)) {
+        if ($this->Eingeschwungen() && $electric > 50 && $thermal > 0 && !preg_match('/abtau|defrost/', $activity)) {
             $cop = round($thermal / $electric, 2);
         }
         $this->SetValue('B_COPAktuell', $cop);
@@ -984,6 +1004,13 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $rooms = json_decode($this->ReadPropertyString('Rooms'), true) ?: [];
         return array_values(array_filter($rooms, static fn ($r): bool => ($r['Variable'] ?? 0) > 0 && IPS_VariableExists((int) $r['Variable'])));
+    }
+
+    /** Stunden nach einer Aenderung, die nicht zaehlen: Fussbodenheizung reagiert traege (Estrich), Heizkoerper schneller */
+    private function Einschwingzeit(): int
+    {
+        $typ = @$this->GetIDForIdent('T_HK1Heizungstyp') ? (int) $this->GetValue('T_HK1Heizungstyp') : 1;
+        return $typ === 3 ? 24 : self::ABGLEICH_EINSCHWINGEN;
     }
 
     /** Sollwert eines Raums: eigener Wert oder, wenn leer bzw. 0, der Raumsollwert der Heizung (HK1) */
@@ -1034,7 +1061,8 @@ class BoschHeatpump extends IPSModuleStrict
         $result = [
             'status'  => $stunden >= $ziel ? 'fertig' : ($n > 0 ? 'misst' : 'wartet'),
             'pause'   => !empty($data['pause']),
-            'einschwingen' => !empty($data['einschwingen']) ? max(0, round(self::ABGLEICH_EINSCHWINGEN - (time() - (int) $data['start']) / 3600, 1)) : 0,
+            'einschwingen' => !empty($data['einschwingen']) ? max(0, round($this->Einschwingzeit() - (time() - (int) $data['start']) / 3600, 1)) : 0,
+            'einschwingzeit' => $this->Einschwingzeit(),
             'stunden' => $stunden,
             'ziel'    => $ziel,
             'seit'    => $data['start'] ?? null,
@@ -1066,7 +1094,7 @@ class BoschHeatpump extends IPSModuleStrict
             $abw = $r && $r['n'] > 0 ? round(isset($r['abw']) ? $r['abw'] / $r['n'] : $ist - $soll, 2) : null;
             $id = (int) $room['Variable'];
             $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => $id, 'ist' => $ist, 'soll' => $soll, 'abw' => $abw, 'sollHeizung' => (float) ($room['Target'] ?? 0) <= 0,
-                'aktuell' => round((float) GetValue($id), 1), 'ausfall' => time() - (int) IPS_GetVariable($id)['VariableUpdated'] > self::ABGLEICH_MAX_ALTER * 3600];
+                'aktuell' => round((float) GetValue($id) + (float) ($room['Offset'] ?? 0), 1), 'ausfall' => time() - (int) IPS_GetVariable($id)['VariableUpdated'] > self::ABGLEICH_MAX_ALTER * 3600];
             if ($eintrag['abw'] !== null && ($ref === null || $eintrag['abw'] < $result['raeume'][$ref]['abw'])) {
                 $ref = count($result['raeume']);
             }
@@ -1132,6 +1160,11 @@ class BoschHeatpump extends IPSModuleStrict
         $b['letzt'] = $jetzt;
         $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
         $tag = $tage[$heute] ?? ['wh' => 0.0, 'eh' => 0.0, 'w' => 0.0, 'e' => 0.0, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => 0.0, 'tn' => 0];
+        // Raumsoll mitschreiben: eine Absenkung spart auch Strom, ist aber keine Optimierung der Anlage
+        if (@$this->GetIDForIdent('T_HK1GewaehltRaumTemp')) {
+            $tag['rs'] = ($tag['rs'] ?? 0.0) + (float) $this->GetValue('T_HK1GewaehltRaumTemp');
+            $tag['rn'] = ($tag['rn'] ?? 0) + 1;
+        }
         // Aussentemperatur fuer die Gradtage
         $aussen = @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : null;
         if ($aussen !== null) {
@@ -1262,8 +1295,7 @@ class BoschHeatpump extends IPSModuleStrict
         $el = ($p['innen'] ?? 0) + ($p['aussen'] ?? 0);
         $th = @$this->GetIDForIdent('B_Kompressorleistung') ? (float) $this->GetValue('B_Kompressorleistung') * 1000 : 0.0;
         $akt = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
-        $an = @$this->GetIDForIdent('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv');
-        $this->SetValue('X_COPJetztExtern', $an && $el > 50 && $th > 0 && !preg_match('/abtau|defrost/', $akt) ? round($th / $el, 2) : 0.0);
+        $this->SetValue('X_COPJetztExtern', $this->Eingeschwungen() && $el > 50 && $th > 0 && !preg_match('/abtau|defrost/', $akt) ? round($th / $el, 2) : 0.0);
         return ['X_LeistungInnen', 'X_LeistungAussen', 'X_COPJetztExtern'];
     }
 
@@ -1341,29 +1373,95 @@ class BoschHeatpump extends IPSModuleStrict
             if ($datum === $heute || $t['tn'] < 80 || $kd < 3 || $t['eh'] <= 0) {
                 continue;
             }
-            $tageListe[$datum] = ['kd' => $kd, 'eh' => $t['eh'], 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null];
+            $tageListe[$datum] = ['kd' => $kd, 'eh' => $t['eh'], 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null,
+                'rs' => ($t['rn'] ?? 0) > 0 ? $t['rs'] / $t['rn'] : null];
         }
         if (!$log) {
             return ['status' => 'keine', 'tage' => count($tageListe)];
         }
         $erste = min(array_column($log, 't'));
         $ersteTag = date('Y-m-d', $erste);
-        $vorher = array_slice(array_filter($tageListe, static fn ($k) => $k < $ersteTag, ARRAY_FILTER_USE_KEY), -21, null, true);
+        $vorher = array_slice(array_filter($tageListe, static fn ($k) => $k < $ersteTag, ARRAY_FILTER_USE_KEY), -30, null, true);
         $nachher = array_filter($tageListe, static fn ($k) => $k > $ersteTag, ARRAY_FILTER_USE_KEY);
         $spez = static fn (array $l): ?float => array_sum(array_column($l, 'kd')) > 0 ? array_sum(array_column($l, 'eh')) / array_sum(array_column($l, 'kd')) : null;
-        $res = ['status' => count($vorher) < 5 ? 'basis' : (count($nachher) < 3 ? 'nachher' : 'fertig'), 'basisTage' => count($vorher), 'nachherTage' => count($nachher),
+        $res = ['status' => count($vorher) < 7 ? 'basis' : (count($nachher) < 3 ? 'nachher' : 'fertig'), 'basisTage' => count($vorher), 'nachherTage' => count($nachher),
             'basis' => $spez($vorher), 'nachher' => $spez($nachher), 'seit' => $erste];
+        /*
+         * Baseline-Modell nach IPMVP Option C / ASHRAE Guideline 14: lineare Regression des taeglichen Heizstroms
+         * auf die Gradtage der Vorher-Tage (eh = a + b * kd). Die Steigung b bildet ab, dass die Waermepumpe bei Kaelte
+         * mehr Strom je Gradtag braucht (schlechterer COP) – ein reiner Quotient kWh/Kd wuerde Wetterwechsel als
+         * Ersparnis oder Mehrverbrauch fehldeuten. Gesparte Energie = Modell-Vorhersage minus gemessener Verbrauch.
+         */
         if ($res['status'] === 'fertig') {
+            $m = count($vorher);
+            $xs = array_column($vorher, 'kd');
+            $ys = array_column($vorher, 'eh');
+            $mx = array_sum($xs) / $m;
+            $my = array_sum($ys) / $m;
+            $sxx = 0.0;
+            $sxy = 0.0;
+            foreach ($xs as $i => $x) {
+                $sxx += ($x - $mx) ** 2;
+                $sxy += ($x - $mx) * ($ys[$i] - $my);
+            }
+            // zu wenig Wetterspreizung in der Basis -> Steigung nicht bestimmbar, auf Quotient (durch Null) ausweichen
+            $b = $sxx > 1e-6 ? $sxy / $sxx : ($mx > 0 ? $my / $mx : 0.0);
+            $a = $sxx > 1e-6 ? $my - $b * $mx : 0.0;
+            $sse = 0.0;
+            $sst = 0.0;
+            foreach ($xs as $i => $x) {
+                $sse += ($ys[$i] - ($a + $b * $x)) ** 2;
+                $sst += ($ys[$i] - $my) ** 2;
+            }
+            $rmse = sqrt($sse / max(1, $m - 2));
+            $res['modell'] = ['a' => $a, 'b' => $b, 'r2' => $sst > 0 ? 1 - $sse / $sst : null, 'cvrmse' => $my > 0 ? $rmse / $my * 100 : null,
+                'kdMin' => min($xs), 'kdMax' => max($xs)];
             $kwh = 0.0;
             $euro = 0.0;
+            $erwartet = 0.0;
+            $ausserhalb = 0;
+            $draussen = [];
+            $rsVor = array_filter(array_column($vorher, 'rs'), static fn ($v) => $v !== null);
+            $rsNach = array_filter(array_column($nachher, 'rs'), static fn ($v) => $v !== null);
             foreach ($nachher as $t) {
-                $s = $res['basis'] * $t['kd'] - $t['eh'];
+                // Extrapolation: Tage weit ausserhalb des Wetterbereichs der Basis zaehlen nicht (LBNL: 90–110 % des Bereichs)
+                $spanne = max(1.0, $res['modell']['kdMax'] - $res['modell']['kdMin']);
+                if ($t['kd'] < $res['modell']['kdMin'] - 0.1 * $spanne || $t['kd'] > $res['modell']['kdMax'] + 0.1 * $spanne) {
+                    $ausserhalb++;
+                    $draussen[] = $t;
+                    continue;
+                }
+                $vorhersage = max(0.0, $a + $b * $t['kd']);
+                $erwartet += $vorhersage;
+                $s = $vorhersage - $t['eh'];
                 $kwh += $s;
                 $euro += $s * ($t['preis'] ?? ($this->PreisStrom() ?? 0));
             }
+            $n = count($nachher) - $ausserhalb;
+            $res['ausserhalb'] = $ausserhalb;
+            // Tage ausserhalb des Wetterbereichs: mit der gemessenen Einsparquote auf ihren Verbrauch hochrechnen (gekennzeichnet)
+            $quote = $erwartet > 0 ? $kwh / $erwartet : 0.0;
+            $res['kwhHoch'] = 0.0;
+            $res['euroHoch'] = 0.0;
+            if ($n > 0 && $quote < 0.95) {
+                foreach ($draussen as $t) {
+                    $s = $t['eh'] * $quote / (1 - $quote);
+                    $res['kwhHoch'] += $s;
+                    $res['euroHoch'] += $s * ($t['preis'] ?? ($this->PreisStrom() ?? 0));
+                }
+            }
+            $kwh += $res['kwhHoch'];
+            $euro += $res['euroHoch'];
             $res['kwh'] = $kwh;
             $res['euro'] = $euro;
-            $res['prozent'] = ($res['nachher'] / $res['basis'] - 1) * 100;
+            $res['prozent'] = -$quote * 100;
+            // Unsicherheit der Summe (68 % / 1 Sigma, wie Guideline 14): Streuung der Tageswerte um das Modell
+            $res['unsicherheit'] = $rmse * sqrt($n * (1 + $n / max(1, $m)));
+            $res['guete'] = ($res['modell']['r2'] ?? 0) >= 0.7 && ($res['modell']['cvrmse'] ?? 100) <= 25 ? 'gut' : 'schwach';
+            // Raumsoll geaendert? Dann steckt im Ergebnis auch eine Komfortaenderung
+            if ($rsVor && $rsNach) {
+                $res['raumsollDelta'] = array_sum($rsNach) / count($rsNach) - array_sum($rsVor) / count($rsVor);
+            }
         }
         // Wirkung je Aenderung: Heizstrom je Gradtag zwischen dieser und der naechsten Aenderung
         usort($log, static fn ($a, $b) => $a['t'] <=> $b['t']);

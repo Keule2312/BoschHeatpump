@@ -91,6 +91,18 @@
                                 "minimum": 0,
                                 "maximum": 28
                             }
+                        },
+                        {
+                            "caption": "Correction K",
+                            "name": "Offset",
+                            "width": "110px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1,
+                                "minimum": -5,
+                                "maximum": 5
+                            }
                         }
                     ]
                 },

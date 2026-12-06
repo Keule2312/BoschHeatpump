@@ -314,7 +314,7 @@ function build() {
       kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss PC0', 'B_DurchflussPC0Berechnet'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
     ]),
     infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
-      kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Mittlere Taktlänge', 'sph')
+      kx('Arbeitszahl Heizen', 'copH'), kx('Arbeitszahl Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Mittlere Taktlänge', 'sph')
     ])
   ].join('');
 
@@ -474,7 +474,7 @@ function hints(k) {
   if (val('B_HeizenAktiv') && val('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
   const ws = val('B_WWKGewaehltTemp');
   if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
-  if (k.copH !== null && k.copH < 2.5) h.push(['info', `COP Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
+  if (k.copH !== null && k.copH < 2.5) h.push(['info', `Arbeitszahl Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
   if (val('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv']);
   if (val('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv']);
   if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft']);

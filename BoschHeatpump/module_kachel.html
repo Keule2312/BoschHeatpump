@@ -380,7 +380,7 @@ function hinweise() {
   if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
   if (on('B_HeizenAktiv') && on('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
   if (wt !== undefined && ws !== undefined && wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden')) h.push(['info', 'Warmwasser unter Starttemperatur, lädt aber nicht', num(wt, 1) + ' °C · Start ' + wm.name + ' ' + num(ws, 0) + ' °C']);
-  if (k.copH !== null && k.copH < 2.5) h.push(['info', 'COP Heizen niedrig', num(k.copH, 2)]);
+  if (k.copH !== null && k.copH < 2.5) h.push(['info', 'Arbeitszahl Heizen niedrig', num(k.copH, 2)]);
   if (on('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv', '']);
   if (on('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv', '']);
   if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft', fmt('T_Estrichtrocknung')]);
@@ -457,7 +457,7 @@ function uebersicht() {
     }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div>${raumSoll}</div>` : (raumSoll ? `<div class="sec">${raumSoll}</div>` : '');
 
   const karten = [
-    karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
+    karte('ef', 'Effizienz', 'AZ ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
     karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
     spKarte(),
     hkKarte(),
@@ -692,6 +692,17 @@ function hkVorlauf(w, aussen) {
     roh += w.komfA * (aussen >= w.komfT ? (20 - aussen) / (20 - w.komfT) : Math.max(0, (aussen - nat) / (w.komfT - nat)));
   return Math.min(w.max, Math.max(w.min, roh + w.offset));
 }
+/*
+ * Stromaenderung bei anderem Vorlauf ueber den Carnot-COP bei gleichem Guetegrad – Definition wie Fraunhofer ISE:
+ * COP_Carnot = T_Senke / (T_Senke - T_Quelle), T_Senke = mittlere Heizwassertemperatur (Vorlauf - halbe Spreizung),
+ * T_Quelle = Lufteintritt. Ergibt je nach Aussentemperatur ca. 2–3,5 % je Kelvin; die Pauschale "2,5 %" gilt nur im Mittel.
+ * Annahme: gleicher Waermebedarf, gleicher Guetegrad.
+ */
+function hkStromAenderung(vlAlt, vlNeu, aussen) {
+  const halb = (val('B_TempDiffHeizen') || 6) / 2;
+  const cop = vl => { const ts = vl - halb + 273.15, tq = aussen + 273.15; return ts / Math.max(5, ts - tq); };
+  return (cop(vlAlt) / cop(vlNeu) - 1) * 100;
+}
 function hkGrafik(ist, neu) {
   const W = 640, H = 300, L = 44, R = 14, T = 14, B = 34;
   const nat = Number(val('T_MinAussentemperatur') ?? -12), x0 = Math.min(-20, nat - 3), x1 = 25;
@@ -724,7 +735,7 @@ function hkTipps(w) {
   if (ab && ab.status === 'fertig' && ab.kurve && ab.kurve.richtung !== 0) t.push(['info', 'Aus dem Abgleich', ab.kurve.text, {design: w.design + ab.kurve.richtung}]);
   if (w.modus === 1 && w.min > w.base) t.push(['info', 'Mindest-Vorlauf liegt über dem Fußpunkt', `bei milden Temperaturen gilt ${num(w.min, 0)} °C – die Kurve ist unten abgeschnitten`, null]);
   if (fbh && w.design > 40) t.push(['info', 'Für Fußbodenheizung recht hoch', 'üblich sind 30–35 °C bei Norm-Außentemperatur', null]);
-  if (!fbh && w.design > 55) t.push(['info', 'Für eine Wärmepumpe recht hoch', 'jedes Grad weniger spart ca. 2,5 % Strom', null]);
+  if (!fbh && w.design > 55) t.push(['info', 'Für eine Wärmepumpe recht hoch', 'jedes Grad weniger spart je nach Außentemperatur ca. 2–3,5 % Strom', null]);
   if (w.max < w.design) t.push(['warn', 'Höchst-Vorlauf unter der Auslegungstemperatur', 'an kalten Tagen wird die Kurve oben abgeschnitten', {max: w.design}]);
   if (k.takt !== null && k.takt < 1) t.push(['warn', 'Kompressor taktet', 'Mindest-Vorlauf etwas anheben oder Heizgrenze senken', null]);
   if (w.grenze > 17) t.push(['info', 'Heizgrenze recht hoch', 'eine niedrigere Heizgrenze vermeidet Takten in der Übergangszeit (üblich ≈ 15 °C)', null]);
@@ -786,15 +797,15 @@ const DETAIL = {
     const bereiche = [['Heizen', 'B_HeizenEnergie', ['B_VerbrauchKompHeizen'], k.copH], ['Warmwasser', 'B_WWKEnergie', ['B_VerbrauchKompWWK', 'B_VerbrauchEHeizerWWK'], k.copW], ['Kühlen', 'B_KuehlenEnergie', ['B_VerbrauchKompKuehlen'], k.copK]].filter(b => has(b[1]));
     const daten = bereiche.map(([n, w, s, c]) => [n, val(w) || 0, s.reduce((a, i) => a + (val(i) || 0), 0), c]);
     const max = Math.max(1, ...daten.flatMap(d => [d[1], d[2]]));
-    const bars = daten.map(([n, w, s, c]) => `<div><div class="bar-h"><b>${n}</b><span>COP ${c === null ? '–' : num(c, 2)}</span></div>
+    const bars = daten.map(([n, w, s, c]) => `<div><div class="bar-h"><b>${n}</b><span>Arbeitszahl ${c === null ? '–' : num(c, 2)}</span></div>
       <div class="bar-h"><span>Wärme</span><span>${num(w, 0)} kWh</span></div><div class="track"><i style="width:${w / max * 100}%"></i></div>
       <div class="bar-h" style="margin-top:6px"><span>Strom</span><span>${num(s, 0)} kWh</span></div><div class="track"><i class="strom" style="width:${s / max * 100}%"></i></div></div>`).join('');
     const ext = has('X_StromInnen') ? sec('Externe Stromzähler', zeile('X_LeistungInnen', {name: 'Leistung Innenmodul'}) + zeile('X_LeistungAussen', {name: 'Leistung Außenmodul'}) +
         zeile('X_COPJetztExtern', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ gemessene Leistung'}) + zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
         zeile('X_COPExtern', {name: 'Arbeitszahl', meta: 'seit Beginn der Zählung, inkl. Pumpen und Regelung'}), true) : '';
-    return rahmen('Effizienz', `COP gesamt ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
+    return rahmen('Effizienz', `Arbeitszahl ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
       ext + `<div class="sec"><div class="label">Wärme und Strom${has('X_StromInnen') ? ' (Aufteilung laut EMS-ESP)' : ''}</div><div class="bars">${bars}</div></div>` +
-      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'COP gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme'}) + zeile('B_COPAktuell', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ Stromaufnahme'}), true) +
+      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPAktuell', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ Stromaufnahme Außengerät, ab 10 min Laufzeit'}), true) +
       sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
         zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
   },
@@ -809,7 +820,7 @@ const DETAIL = {
     const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser unter Starttemperatur ohne Ladung · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
   },
   sp() {
     const sp = V.__sp || {};
@@ -828,10 +839,16 @@ const DETAIL = {
     }).join('');
     let opt;
     if (o.status === 'keine') opt = `<div class="muted">Noch keine Änderung an Heizkurve oder Ventilen. Sobald du etwas änderst, vergleicht das Modul den Heizstrom je Gradtag vorher und nachher.</div>`;
-    else if (o.status === 'basis') opt = `<div class="muted">Für den Vergleich fehlen Heiztage vor der ersten Änderung (${o.basisTage} von 5). Die Messung läuft ab jetzt; ältere Tage kennt das Modul noch nicht.</div>`;
+    else if (o.status === 'basis') opt = `<div class="muted">Für den Vergleich fehlen Heiztage vor der ersten Änderung (${o.basisTage} von 7). Die Messung läuft ab jetzt; ältere Tage kennt das Modul noch nicht.</div>`;
     else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Tage). Nach der Änderung braucht es noch einige Heiztage (${o.nachherTage} von 3).</div>`;
-    else opt = `<div class="sp-reihe">${groß(eur(o.euro), 'gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0)}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom je Gradtag', o.prozent < 0)}${groß(num(o.kwh, 0) + ' kWh', 'Strom weniger', o.kwh > 0)}</div>
-      <div class="rows">${zeileX('Vorher', num(o.basis, 3) + ' kWh/Kd', o.basisTage + ' Heiztage')}${zeileX('Nachher', num(o.nachher, 3) + ' kWh/Kd', o.nachherTage + ' Heiztage')}</div>`;
+    else {
+      const md = o.modell || {}, sicher = Math.abs(o.kwh) > (o.unsicherheit || 0);
+      opt = `<div class="sp-reihe">${groß(eur(o.euro), 'gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0 && sicher)}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom gegenüber Erwartung', o.prozent < 0 && sicher)}${groß(num(o.kwh, 0) + ' ± ' + num(o.unsicherheit || 0, 0) + ' kWh', 'Strom weniger (±1σ)', o.kwh > 0 && sicher)}</div>
+      ${!sicher ? `<div class="hinweis info"><b>Noch nicht belastbar</b><span>Die Änderung ist kleiner als die Streuung der Tageswerte – noch einige Heiztage abwarten.</span><span class="muted"></span></div>` : ''}
+      ${o.guete === 'schwach' ? `<div class="hinweis warn"><b>Modell ungenau</b><span>Die Vorher-Tage lassen sich schlecht durch das Wetter erklären (R² ${num(md.r2 ?? 0, 2)}, Streuung ${num(md.cvrmse ?? 0, 0)} %). Ergebnis mit Vorsicht lesen.</span><span class="muted"></span></div>` : ''}
+      ${o.raumsollDelta !== undefined && Math.abs(o.raumsollDelta) >= 0.3 ? `<div class="hinweis info"><b>Raumsoll geändert</b><span>Im Mittel ${o.raumsollDelta > 0 ? '+' : ''}${num(o.raumsollDelta, 1)} K gegenüber vorher – das Ergebnis enthält auch diese Komfortänderung.</span><span class="muted"></span></div>` : ''}
+      <div class="rows">${zeileX('Modell vorher', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', o.basisTage + ' Heiztage · R² ' + num(md.r2 ?? 0, 2) + ' · Streuung ' + num(md.cvrmse ?? 0, 0) + ' %')}${zeileX('Vorher je Gradtag', num(o.basis, 3) + ' kWh/Kd')}${zeileX('Nachher je Gradtag', num(o.nachher, 3) + ' kWh/Kd', o.nachherTage + ' Heiztage' + (o.ausserhalb ? ' · ' + o.ausserhalb + ' außerhalb des gelernten Wetterbereichs, mit der Einsparquote hochgerechnet (' + num(o.kwhHoch || 0, 0) + ' kWh)' : ''))}</div>`;
+    }
     const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
     return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
       `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0)}${groß(eur(g.heute), 'heute', g.heute > 0)}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0)}</div>
@@ -839,7 +856,7 @@ const DETAIL = {
       (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0)}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>
         <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen.</div></div>` : '') +
       (monate ? `<div class="sec"><div class="label">Je Monat</div><div class="bars">${monate}</div></div>` : '') +
-      `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt: Heizstrom geteilt durch Heizgradtage (20 °C minus Tagesmittel außen). Ohne Warmwasser.</div></div>` +
+      `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt nach IPMVP Option C: Aus den Tagen vor der ersten Änderung wird der Heizstrom in Abhängigkeit der Gradtage (G20/15, VDI 3807) gelernt; danach wird der gemessene Verbrauch mit dieser Erwartung verglichen. Ohne Warmwasser.</div></div>` +
       (schritte ? `<div class="sec"><div class="label">Änderungen</div><div class="rows">${schritte}</div></div>` : '') +
       `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}</div></div>`);
   },
@@ -859,7 +876,7 @@ const DETAIL = {
     let wirkung = '';
     if (hkEntwurf && vIst !== null && vNeu !== null) {
       const d = vNeu - vIst, dn = hkVorlauf(w, nat) - hkVorlauf(ist, nat);
-      wirkung = `<div class="hinweis ${d <= 0 ? 'ok' : 'info'}"><b>Wirkung</b><span>Vorlauf jetzt ${num(vIst, 0)} → ${num(vNeu, 0)} °C · bei ${num(nat, 0)} °C außen ${dn > 0 ? '+' : ''}${num(dn, 0)} K</span><span class="muted">${d === 0 ? 'jetzt kein Unterschied' : (d < 0 ? 'ca. ' + num(-d * 2.5, 1) + ' % weniger Strom' : 'ca. ' + num(d * 2.5, 1) + ' % mehr Strom')}</span></div>
+      wirkung = `<div class="hinweis ${d <= 0 ? 'ok' : 'info'}"><b>Wirkung</b><span>Vorlauf jetzt ${num(vIst, 0)} → ${num(vNeu, 0)} °C · bei ${num(nat, 0)} °C außen ${dn > 0 ? '+' : ''}${num(dn, 0)} K</span><span class="muted">${(() => { const p = hkStromAenderung(vIst, vNeu, a); return Math.abs(p) < 0.05 ? 'jetzt kein Unterschied' : 'ca. ' + num(Math.abs(p), 1) + ' % ' + (p < 0 ? 'weniger' : 'mehr') + ' Strom'; })()}</span></div>
         <div class="chips"><button class="chip active" data-hkact="senden">Übernehmen</button><button class="chip" data-hkact="verwerfen">Verwerfen</button></div>`;
     }
     const tipps = hkTipps(w).map(([c, t, x, vorschlag]) => `<div class="hinweis ${c}"><b>${c === 'warn' ? 'Achtung' : 'Tipp'}</b><span>${esc(t)}</span><span class="muted">${esc(x)}</span>${vorschlag ? `<button class="chip" data-hkvorschlag='${JSON.stringify(vorschlag)}'>als Entwurf</button>` : ''}</div>`).join('');
@@ -871,7 +888,7 @@ const DETAIL = {
       `<div class="sec"><div class="label">So stellst du die Kurve ein</div><ol class="ab-schritte">
         <li>Immer nur in kleinen Schritten ändern: 1 K an der Auslegungstemperatur.</li>
         <li>Danach 1–2 Tage warten, bei Fußbodenheizung eher 2 Tage – das Haus reagiert langsam.</li>
-        <li>Ist es überall zu warm: absenken. Jedes Grad weniger Vorlauf spart ca. 2,5 % Strom.</li>
+        <li>Ist es überall zu warm: absenken. Jedes Grad weniger Vorlauf spart je nach Außentemperatur etwa 2–3,5 % Strom (über den Carnot-Wirkungsgrad gerechnet, Definition wie Fraunhofer ISE).</li>
         <li>Nur bei Kälte zu kalt: Auslegungstemperatur anheben. Nur in der Übergangszeit zu kalt: Fußpunkt anheben oder den Komfortpunkt nutzen (Regelungsart „mit Fußpunkt“).</li>
         <li>Ist es nur in einzelnen Räumen zu warm, hilft der hydraulische Abgleich, nicht die Kurve.</li></ol></div>`);
   },
@@ -903,7 +920,8 @@ const DETAIL = {
       `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
-        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger. Die ersten 6 h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>
+        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger. Die ersten ${ab.einschwingzeit || 6} h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>
+        <li>Vorher die Fühler vergleichen: alle eine Stunde nebeneinanderlegen. Weicht einer ab, den Unterschied in der Instanz bei „Korrektur K“ eintragen – übliche Fühler messen nur auf ±0,5 K genau.</li>
         <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht („Übernehmen“ beim Vorschlag). Die Messung beginnt danach von selbst neu.</li>
         <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung drosseln und beim Raum „Erledigt“ tippen – die Messung beginnt dann neu.</li>
         <li>Wiederholen, bis alle Räume passen – immer nur eine Änderung pro Runde.</li></ol>

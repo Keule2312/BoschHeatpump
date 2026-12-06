@@ -261,7 +261,7 @@ function build() {
     kpi('Vorlauf', 'B_VorlaufAktuell', 'Rücklauf <span data-v="B_Ruecklauftemperatur"></span> · Δ <span id="spread">–</span>', IC.flame),
     kpi('Warmwasser', 'B_WWKInternTemp', 'Soll <span data-v="B_WWKGewaehltTemp"></span>', IC.drop),
     kpi('Leistung', 'B_Kompressorleistung', 'Kompressor <span data-v="B_Kompressordrehzahl"></span>', IC.bolt),
-    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}COP gesamt</div><div class="big"><span data-num="B_COP"></span></div><div class="bar"><div id="copbar" style="width:0"></div></div></div>` : ''
+    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}Arbeitszahl</div><div class="big"><span data-num="B_COP"></span></div><div class="bar"><div id="copbar" style="width:0"></div></div></div>` : ''
   ].join('');
   $('#kpis').innerHTML = k;
   $('#compact').innerHTML = k;
