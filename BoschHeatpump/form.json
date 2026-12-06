@@ -273,6 +273,10 @@
                                 {
                                     "caption": "ct/kWh",
                                     "value": 2
+                                },
+                                {
+                                    "caption": "€/100 litres",
+                                    "value": 3
                                 }
                             ]
                         }

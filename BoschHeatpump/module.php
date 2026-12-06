@@ -346,7 +346,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyInteger('PriceElectricityVar', 0);
         $this->RegisterPropertyInteger('PriceElectricityUnit', 1);  // 0 = €/kWh, 1 = ct/kWh
         $this->RegisterPropertyInteger('PriceOilVar', 0);
-        $this->RegisterPropertyInteger('PriceOilUnit', 0);          // 0 = €/Liter, 1 = ct/Liter, 2 = ct/kWh
+        $this->RegisterPropertyInteger('PriceOilUnit', 0);          // 0 = €/Liter, 1 = ct/Liter, 2 = ct/kWh, 3 = €/100 Liter
         $this->RegisterPropertyFloat('OilEfficiency', 85.0);        // Jahresnutzungsgrad der alten Oelheizung in %
         $this->RegisterPropertyFloat('OilCalorific', 10.0);         // kWh je Liter Heizoel EL
         $this->RegisterAttributeString('Bilanz', '{}');
@@ -1339,6 +1339,7 @@ class BoschHeatpump extends IPSModuleStrict
         return match ($this->ReadPropertyInteger('PriceOilUnit')) {
             1       => $p / 100 / $hw,   // ct/Liter
             2       => $p / 100,         // ct/kWh
+            3       => $p / 100 / $hw,   // €/100 Liter (uebliche Angabe der Haendler)
             default => $p / $hw,         // €/Liter
         };
     }
