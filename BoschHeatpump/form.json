@@ -299,6 +299,29 @@
                     "digits": 1,
                     "minimum": 8,
                     "maximum": 12
+                },
+                {
+                    "type": "Select",
+                    "name": "OilPurchaseMode",
+                    "caption": "Oil purchase",
+                    "options": [
+                        {
+                            "caption": "Tank fill at the cheapest price since the last fill",
+                            "value": 1
+                        },
+                        {
+                            "caption": "Every litre at the current price",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "OilFillLiters",
+                    "caption": "Tank fill",
+                    "suffix": "l",
+                    "minimum": 100,
+                    "maximum": 20000
                 }
             ]
         }

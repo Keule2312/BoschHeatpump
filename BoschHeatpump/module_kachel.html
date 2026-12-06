@@ -747,6 +747,13 @@ function hkTipps(w) {
   if (w.grenze > 17) t.push(['info', 'Heizgrenze recht hoch', 'eine niedrigere Heizgrenze vermeidet Takten in der Übergangszeit (üblich ≈ 15 °C)', null]);
   return t;
 }
+function tankZeilen(t) {
+  if (!t || t.modus !== 1) return zeileX('Ölkauf', 'Tagespreis', 'jeder Liter zum aktuellen Preis');
+  const f = (t.fuellungen || []).slice(-1)[0];
+  return zeileX('Ölkauf', 'Tankfüllung ' + num(t.fuellung, 0) + ' l', 'zum günstigsten Tagespreis seit der letzten Füllung') +
+    (f ? zeileX('Aktuelle Füllung', num(f.preis, 3) + ' €/l', (f.tag ? 'günstigster Tag ' + new Date(f.tag).toLocaleDateString('de-DE') : 'Preis beim Kauf') + ' · noch ' + num(t.bestand || 0, 0) + ' l im virtuellen Tank') : '') +
+    ((t.fuellungen || []).length > 1 ? zeileX('Bisherige Füllungen', String(t.fuellungen.length), 'Ø ' + num(t.fuellungen.reduce((s, x) => s + x.preis, 0) / t.fuellungen.length, 3) + ' €/l') : '');
+}
 function spKarte() {
   const sp = V.__sp;
   if (!sp || !sp.preise) return '';
@@ -858,13 +865,13 @@ const DETAIL = {
     const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
     return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
       `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0)}${groß(eur(g.heute), 'heute', g.heute > 0)}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0)}</div>
-        <div class="rows">${zeileX('Kosten Wärmepumpe', eur(g.kwp), 'Strom × Preis je Viertelstunde')}${zeileX('Kosten mit Öl', eur(g.koel), 'gleiche Wärme ÷ ' + num(sp.eta * 100, 0) + ' % × Ölpreis')}</div></div>` +
+        <div class="rows">${zeileX('Kosten Wärmepumpe', eur(g.kwp), 'Strom × Preis je Viertelstunde')}${zeileX('Kosten mit Öl', eur(g.koel), 'gleiche Wärme ÷ ' + num(sp.eta * 100, 0) + ' % × ' + (sp.tank && sp.tank.modus === 1 ? 'Preis der Tankfüllung' : 'Ölpreis'))}</div></div>` +
       (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0)}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>
         <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen.</div></div>` : '') +
       (monate ? `<div class="sec"><div class="label">Je Monat</div><div class="bars">${monate}</div></div>` : '') +
       `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt nach IPMVP Option C: Aus den Tagen vor der ersten Änderung wird der Heizstrom in Abhängigkeit der Gradtage (G20/15, VDI 3807) gelernt; danach wird der gemessene Verbrauch mit dieser Erwartung verglichen. Ohne Warmwasser.</div></div>` +
       (schritte ? `<div class="sec"><div class="label">Änderungen</div><div class="rows">${schritte}</div></div>` : '') +
-      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}</div></div>`);
+      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${tankZeilen(sp.tank)}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}</div></div>`);
   },
   hc() {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;

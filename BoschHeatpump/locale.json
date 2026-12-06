@@ -43,7 +43,11 @@
             "Target °C (0 = heating)": "Soll °C (0 = Heizung)",
             "Rooms with a temperature variable. Target 0 uses the room setpoint of the heating. Measured every 10 minutes during the heating period only.": "Räume mit Temperaturvariable. Soll 0 übernimmt den Raumsollwert der Heizung. Gemessen wird alle 10 Minuten, nur in der Heizzeit.",
             "Correction K": "Korrektur K",
-            "€/100 litres": "€/100 Liter"
+            "€/100 litres": "€/100 Liter",
+            "Oil purchase": "Ölkauf",
+            "Tank fill at the cheapest price since the last fill": "Tankfüllung zum günstigsten Preis seit der letzten Füllung",
+            "Every litre at the current price": "Jeder Liter zum aktuellen Preis",
+            "Tank fill": "Tankfüllung"
         }
     }
 }

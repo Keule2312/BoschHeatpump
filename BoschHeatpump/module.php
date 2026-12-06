@@ -349,6 +349,9 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyInteger('PriceOilUnit', 0);          // 0 = €/Liter, 1 = ct/Liter, 2 = ct/kWh, 3 = €/100 Liter
         $this->RegisterPropertyFloat('OilEfficiency', 85.0);        // Jahresnutzungsgrad der alten Oelheizung in %
         $this->RegisterPropertyFloat('OilCalorific', 10.0);         // kWh je Liter Heizoel EL
+        // 0 = jeden Liter zum aktuellen Preis, 1 = Tankfuellung zum guenstigsten Tagespreis seit der letzten Fuellung
+        $this->RegisterPropertyInteger('OilPurchaseMode', 1);
+        $this->RegisterPropertyInteger('OilFillLiters', 2500);
         $this->RegisterAttributeString('Bilanz', '{}');
         $this->RegisterAttributeString('Tage', '{}');
         $this->RegisterTimer('BilanzTimer', 0, 'BHP_BilanzTick($_IPS[\'TARGET\']);');
@@ -1153,12 +1156,17 @@ class BoschHeatpump extends IPSModuleStrict
 
         $letzt = $b['letzt'] ?? null;
         $b['letzt'] = $jetzt;
+        $poL = $this->PreisOelJeLiter();
         $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
         $tag = $tage[$heute] ?? ['wh' => 0.0, 'eh' => 0.0, 'w' => 0.0, 'e' => 0.0, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => 0.0, 'tn' => 0];
         // Raumsoll mitschreiben: eine Absenkung spart auch Strom, ist aber keine Optimierung der Anlage
         if (@$this->GetIDForIdent('T_HK1GewaehltRaumTemp')) {
             $tag['rs'] = ($tag['rs'] ?? 0.0) + (float) $this->GetValue('T_HK1GewaehltRaumTemp');
             $tag['rn'] = ($tag['rn'] ?? 0) + 1;
+        }
+        // Tagestiefstpreis Heizoel (fuer den Kauf zum guenstigsten Zeitpunkt)
+        if ($poL !== null && $poL > 0) {
+            $tag['olmin'] = isset($tag['olmin']) ? min($tag['olmin'], $poL) : $poL;
         }
         // Aussentemperatur fuer die Gradtage
         $aussen = @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : null;
@@ -1184,7 +1192,15 @@ class BoschHeatpump extends IPSModuleStrict
                 $pe = $this->PreisStrom();
                 $po = $this->PreisOelJeKWh();
                 $kWP = $pe !== null ? $dElVergleich * $pe : 0.0;
-                $kOel = $po !== null ? $dHeat / max(0.3, $this->ReadPropertyFloat('OilEfficiency') / 100) * $po : 0.0;
+                $liter = $dHeat / max(0.3, $this->ReadPropertyFloat('OilEfficiency') / 100) / max(1.0, $this->ReadPropertyFloat('OilCalorific'));
+                if ($po === null) {
+                    $kOel = 0.0;
+                } elseif ($this->ReadPropertyInteger('OilPurchaseMode') === 1) {
+                    $tage[$heute] = $tag;   // heutiger Tiefstpreis zaehlt mit
+                    $kOel = $this->TankEntnahme($liter, $tage, $b);
+                } else {
+                    $kOel = $liter * $poL;
+                }
                 $tag['w'] += $dHeat;
                 $tag['wh'] += $dHeatH;
                 $tag['e'] += $dElVergleich;
@@ -1325,6 +1341,50 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $p = (float) GetValue($id);
         return $this->ReadPropertyInteger('PriceElectricityUnit') === 1 ? $p / 100 : $p;
+    }
+
+    private function PreisOelJeLiter(): ?float
+    {
+        $po = $this->PreisOelJeKWh();
+        return $po === null ? null : $po * max(1.0, $this->ReadPropertyFloat('OilCalorific'));
+    }
+
+    /**
+     * Virtueller Oeltank: Liter entnehmen und mit dem Preis der Fuellung bewerten, aus der sie stammen.
+     * Ist der Tank leer, wird eine Tankfuellung zum guenstigsten Tagespreis seit der letzten Fuellung gekauft
+     * (bei der ersten Fuellung: guenstigster Tag der letzten 12 Monate, soweit bekannt).
+     */
+    private function TankEntnahme(float $liter, array $tage, array &$b): float
+    {
+        $tank = $b['tank'] ?? ['bestand' => 0.0, 'preis' => null, 'seit' => null, 'fuellungen' => []];
+        $kosten = 0.0;
+        $schutz = 0;
+        while ($liter > 1e-9 && $schutz++ < 20) {
+            if ($tank['bestand'] <= 1e-9) {
+                $ab = $tank['seit'] ?? date('Y-m-d', strtotime('-365 days'));
+                $best = null;
+                $bestTag = null;
+                foreach ($tage as $datum => $t) {
+                    if ($datum >= $ab && isset($t['olmin']) && ($best === null || $t['olmin'] < $best)) {
+                        $best = $t['olmin'];
+                        $bestTag = $datum;
+                    }
+                }
+                $best ??= $this->PreisOelJeLiter() ?? 0.0;
+                $menge = max(100, $this->ReadPropertyInteger('OilFillLiters'));
+                $tank['bestand'] += $menge;
+                $tank['preis'] = $best;
+                $tank['seit'] = date('Y-m-d');
+                $tank['fuellungen'][] = ['t' => time(), 'liter' => $menge, 'preis' => $best, 'tag' => $bestTag];
+                $tank['fuellungen'] = array_slice($tank['fuellungen'], -20);
+            }
+            $nehmen = min($liter, $tank['bestand']);
+            $kosten += $nehmen * $tank['preis'];
+            $tank['bestand'] -= $nehmen;
+            $liter -= $nehmen;
+        }
+        $b['tank'] = $tank;
+        return $kosten;
     }
 
     /** Oelpreis umgerechnet auf €/kWh Brennstoff */
@@ -1485,7 +1545,8 @@ class BoschHeatpump extends IPSModuleStrict
         $w = ($v('B_HeizenEnergie') ?? 0) + ($v('B_WWKEnergie') ?? 0);
         $s = max(0.0, ($v('B_GesamtVerbrauch') ?? 0) - ($v('B_VerbrauchKompKuehlen') ?? 0));
         if ($res['preise'] && $w > 0 && $s > 0) {
-            $res['schaetzung'] = ['waerme' => $w, 'strom' => $s, 'oelLiter' => $w / $eta / max(1, $res['heizwert']), 'kostenOel' => $w / $eta * $po, 'kostenWP' => $s * $pe];
+            $poSchaetz = $this->ReadPropertyInteger('OilPurchaseMode') === 1 && isset($b['tank']['preis']) ? $b['tank']['preis'] / max(1, $res['heizwert']) : $po;
+            $res['schaetzung'] = ['waerme' => $w, 'strom' => $s, 'oelLiter' => $w / $eta / max(1, $res['heizwert']), 'kostenOel' => $w / $eta * $poSchaetz, 'kostenWP' => $s * $pe];
             $res['schaetzung']['ersparnis'] = $res['schaetzung']['kostenOel'] - $res['schaetzung']['kostenWP'];
         }
         // gemessen seit Beginn der Bilanz
@@ -1507,6 +1568,7 @@ class BoschHeatpump extends IPSModuleStrict
             'jahr' => $ej, 'heute' => $heute ? $heute['koel'] - $heute['kwp'] : 0.0];
         $res['monate'] = array_values(array_slice($monate, -12));
         $res['optimierung'] = $this->Optimierung($tage);
+        $res['tank'] = ['modus' => $this->ReadPropertyInteger('OilPurchaseMode'), 'fuellung' => $this->ReadPropertyInteger('OilFillLiters')] + ($b['tank'] ?? []);
         return $res;
     }
 
