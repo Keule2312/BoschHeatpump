@@ -812,6 +812,7 @@ function tankZeilen(t) {
 function spKarte() {
   const sp = V.__sp;
   if (!sp || !sp.preise) return '';
+  if ((sp.preisWarnungen || []).length) return karte('sp', 'Ersparnis', 'Preis prüfen', 'Einheit des Preises unplausibel', GLOW.warn, `<span class="probl">${IC.warn}</span>`, true);
   const g = sp.gemessen || {}, wert = g.seit ? g.jahr : (sp.schaetzung ? sp.schaetzung.ersparnis : 0);
   return karte('sp', 'Ersparnis', num(wert, Math.abs(wert) >= 100 ? 0 : 2) + ' €', g.seit ? 'gegenüber Öl · dieses Jahr' : 'gegenüber Öl · seit Inbetriebnahme', wert > 0 ? GLOW.ok : '', '', false);
 }
@@ -896,7 +897,9 @@ const DETAIL = {
     if (!sp.preise) return rahmen('Ersparnis', 'noch nicht eingerichtet',
       `<div class="sec"><div class="muted">In der Instanz unter „Ersparnis gegenüber Ölheizung“ die Variablen für Strom- und Heizölpreis wählen.</div></div>`);
     const g = sp.gemessen || {}, s = sp.schaetzung, o = sp.optimierung || {};
-    const problem = sp.diag && ['sprung', 'einheit', 'preise', 'daten'].includes(sp.diag.status) ? `<div class="sec"><div class="hinweis warn"><b>Bilanz rechnet nicht</b><span>${esc(sp.diag.text)}</span><span class="muted"></span></div></div>` : '';
+    const pw = (sp.preisWarnungen || []).map(t => `<div class="hinweis warn"><b>Preis prüfen</b><span>${esc(t)}</span><span class="muted"></span></div>`).join('');
+    const problem = (pw ? `<div class="sec">${pw}<div class="muted hk-hinweis">Solange ein Preis unplausibel ist, rechnet die Bilanz nicht weiter. Nach dem Korrigieren der Einheit kannst du die bisher falsch bewerteten Kosten neu beginnen lassen.</div><div class="chips"><button class="chip" data-act="spReset">Kostenrechnung neu beginnen</button></div></div>` : '') +
+      (sp.diag && ['sprung', 'einheit', 'daten'].includes(sp.diag.status) ? `<div class="sec"><div class="hinweis warn"><b>Bilanz rechnet nicht</b><span>${esc(sp.diag.text)}</span><span class="muted"></span></div></div>` : '');
     const seit = g.seit ? new Date(g.seit * 1000).toLocaleDateString('de-DE') : null;
     // antippbar: klappt den Rechenweg darunter auf
     const groß = (wert, text, gut, key) => key
@@ -931,7 +934,7 @@ const DETAIL = {
       (monate ? `<div class="sec"><div class="label">Je Monat</div><div class="bars">${monate}</div></div>` : '') +
       `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt nach IPMVP Option C: Aus den Tagen vor der ersten Änderung wird der Heizstrom in Abhängigkeit der Gradtage (G20/15, VDI 3807) gelernt; danach wird der gemessene Verbrauch mit dieser Erwartung verglichen. Ohne Warmwasser.</div></div>` +
       (schritte ? `<div class="sec"><div class="label">Änderungen</div><div class="rows">${schritte}</div></div>` : '') +
-      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${tankZeilen(sp.tank)}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}${diagZeile(sp.diag)}</div></div>`);
+      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${tankZeilen(sp.tank)}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}${diagZeile(sp.diag)}</div><div class="chips" style="margin-top:10px"><button class="chip" data-act="spReset">Kostenrechnung neu beginnen</button></div><div class="muted hk-hinweis">Setzt die Euro-Beträge auf 0, z. B. nach einer falschen Preiseinheit. Energie- und Wetterdaten für die Auswertung der Optimierungen bleiben erhalten.</div></div>`);
   },
   hc() {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
@@ -1089,6 +1092,12 @@ document.addEventListener('click', e => {
     return;
   }
   const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'spReset') {
+    if (!confirm('Kostenrechnung neu beginnen? Die bisherigen Euro-Beträge werden auf 0 gesetzt.')) return;
+    if (typeof requestAction === 'function') requestAction('BilanzKostenNeu', true);
+    act.disabled = true; act.textContent = 'wird neu begonnen …';
+    return;
+  }
   if (act && act.dataset.act === 'abReset') {
     if (typeof requestAction === 'function') requestAction('AbgleichReset', true);
     V.__ab = Object.assign({}, V.__ab, {status: 'wartet', stunden: 0, raeume: (V.__ab.raeume || []).map(r => Object.assign({}, r, {ist: null, abw: null, empf: '', stufe: 0, ref: false})), kurve: null});

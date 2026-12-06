@@ -48,7 +48,8 @@
             "Tank fill at the cheapest price since the last fill": "Tankfüllung zum günstigsten Preis seit der letzten Füllung",
             "Every litre at the current price": "Jeder Liter zum aktuellen Preis",
             "Tank fill": "Tankfüllung",
-            "Safety deduction on heat (calculated, not measured)": "Sicherheitsabschlag Wärme (berechnet, nicht gemessen)"
+            "Safety deduction on heat (calculated, not measured)": "Sicherheitsabschlag Wärme (berechnet, nicht gemessen)",
+            "Restart cost calculation (keeps energy data)": "Kostenrechnung neu beginnen (Energiedaten bleiben)"
         }
     }
 }

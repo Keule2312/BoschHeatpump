@@ -345,6 +345,11 @@
             "type": "Button",
             "caption": "Restart balancing measurement",
             "onClick": "BHP_AbgleichNeuStarten($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Restart cost calculation (keeps energy data)",
+            "onClick": "BHP_BilanzKostenNeu($id);"
         }
     ],
     "status": [

@@ -344,7 +344,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyInteger('PowerSource', 0);          // 0 = EMS-ESP, 1 = externe Zaehler
         // Ersparnis gegenueber Oelheizung
         $this->RegisterPropertyInteger('PriceElectricityVar', 0);
-        $this->RegisterPropertyInteger('PriceElectricityUnit', 1);  // 0 = €/kWh, 1 = ct/kWh
+        $this->RegisterPropertyInteger('PriceElectricityUnit', 0);  // 0 = €/kWh, 1 = ct/kWh
         $this->RegisterPropertyInteger('PriceOilVar', 0);
         $this->RegisterPropertyInteger('PriceOilUnit', 0);          // 0 = €/Liter, 1 = ct/Liter, 2 = ct/kWh, 3 = €/100 Liter
         $this->RegisterPropertyFloat('OilEfficiency', 85.0);        // Jahresnutzungsgrad der alten Oelheizung in %
@@ -474,6 +474,10 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SendDebug(__FUNCTION__, $Ident . ' => ' . json_encode($Value), 0);
         if ($Ident === 'AbgleichReset') {
             $this->AbgleichNeuStarten();
+            return;
+        }
+        if ($Ident === 'BilanzKostenNeu') {
+            $this->BilanzKostenNeu();
             return;
         }
         if ($Ident === 'AbgleichUebernehmen') {
@@ -1178,8 +1182,12 @@ class BoschHeatpump extends IPSModuleStrict
         }
         // Diagnose der letzten Viertelstunde (wird in der Ersparnis-Ansicht angezeigt)
         $diag = ['t' => time(), 'status' => 'ok', 'text' => ''];
+        $preisWarnung = $this->PreisWarnungen();
         if ($this->PreisStrom() === null || $this->PreisOelJeKWh() === null) {
             $diag = ['t' => time(), 'status' => 'preise', 'text' => 'Preisvariable fehlt oder existiert nicht mehr'];
+        } elseif ($preisWarnung) {
+            // mit falschem Preis lieber gar nicht rechnen als falsch
+            $diag = ['t' => time(), 'status' => 'preise', 'text' => implode(' ', $preisWarnung)];
         } elseif ($jetzt['heat'] === null) {
             $diag = ['t' => time(), 'status' => 'daten', 'text' => 'keine Wärmezähler von EMS-ESP (Energie Heizen / WWK Energie)'];
         } elseif ($jetzt['el'] === null) {
@@ -1237,7 +1245,7 @@ class BoschHeatpump extends IPSModuleStrict
                 $tag['wh'] += $dHeatH;
                 $tag['e'] += $dElVergleich;
                 $tag['eh'] += $dElH;
-                if ($pe !== null && $po !== null) {
+                if ($pe !== null && $po !== null && !$preisWarnung) {
                     $tag['kwp'] += $kWP;
                     $tag['koel'] += $kOel;
                     $tag['wv'] = ($tag['wv'] ?? 0.0) + $dHeatV;
@@ -1371,6 +1379,57 @@ class BoschHeatpump extends IPSModuleStrict
             'elCool' => $v('B_VerbrauchKompKuehlen') ?? 0.0,
             'extern' => $extern,
         ];
+    }
+
+    /**
+     * Preise plausibel? Typische Haushaltspreise: Strom 0,03–2 €/kWh (dynamische Tarife inkl. Abgaben), Heizoel 0,30–3 €/l.
+     * Liegt ein Preis um den Faktor 100 daneben, ist fast immer die Einheit falsch gewaehlt.
+     */
+    private function PreisWarnungen(): array
+    {
+        $w = [];
+        $pe = $this->PreisStrom();
+        if ($pe !== null && ($pe < 0.03 || $pe > 2.0)) {
+            $roh = (float) GetValue($this->ReadPropertyInteger('PriceElectricityVar'));
+            $vorschlag = $this->ReadPropertyInteger('PriceElectricityUnit') === 1 ? '€/kWh' : 'ct/kWh';
+            $w[] = sprintf('Strompreis %s ct/kWh ist unplausibel (Variable enthält %s). Vermutlich ist die Einheit falsch – bitte „%s“ wählen.',
+                number_format($pe * 100, 2, ',', '.'), number_format($roh, 4, ',', '.'), $vorschlag);
+        }
+        $pl = $this->PreisOelJeLiter();
+        if ($pl !== null && ($pl < 0.3 || $pl > 3.0)) {
+            $roh = (float) GetValue($this->ReadPropertyInteger('PriceOilVar'));
+            $w[] = sprintf('Heizölpreis %s €/l ist unplausibel (Variable enthält %s). Bitte die Einheit prüfen (€/Liter, €/100 Liter, ct/Liter, ct/kWh).',
+                number_format($pl, 3, ',', '.'), number_format($roh, 4, ',', '.'));
+        }
+        return $w;
+    }
+
+    /** Kostenrechnung von vorn beginnen (z. B. nach falscher Preiseinheit). Energie- und Wetterdaten fuer die Optimierung bleiben. */
+    public function BilanzKostenNeu(): void
+    {
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        foreach (['kwp', 'koel', 'wb', 'wv', 'l', 'ev', 'seit', 'tank'] as $k) {
+            unset($b[$k]);
+        }
+        $this->WriteAttributeString('Bilanz', json_encode($b));
+        $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
+        foreach ($tage as &$t) {
+            foreach (['kwp', 'koel'] as $k) {
+                $t[$k] = 0.0;
+            }
+            foreach (['wv', 'l', 'ev', 'wb'] as $k) {
+                unset($t[$k]);
+            }
+        }
+        unset($t);
+        $this->WriteAttributeString('Tage', json_encode($tage));
+        foreach (['S_ErsparnisGesamt', 'S_ErsparnisJahr', 'S_ErsparnisHeute', 'S_KostenWP', 'S_KostenOel'] as $ident) {
+            if (@$this->GetIDForIdent($ident)) {
+                $this->SetValue($ident, 0.0);
+            }
+        }
+        $this->SendDebug('Bilanz', 'Kostenrechnung neu begonnen', 0);
+        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung()], JSON_UNESCAPED_UNICODE));
     }
 
     /** Strompreis in €/kWh aus der gewaehlten Variable */
@@ -1590,7 +1649,7 @@ class BoschHeatpump extends IPSModuleStrict
         // Schaetzung seit Inbetriebnahme aus den Lebenszeitzaehlern (mit heutigen Preisen)
         $w = ($v('B_HeizenEnergie') ?? 0) + ($v('B_WWKEnergie') ?? 0);
         $s = max(0.0, ($v('B_GesamtVerbrauch') ?? 0) - ($v('B_VerbrauchKompKuehlen') ?? 0));
-        if ($res['preise'] && $w > 0 && $s > 0) {
+        if ($res['preise'] && $w > 0 && $s > 0 && !$this->PreisWarnungen()) {
             $poSchaetz = $this->ReadPropertyInteger('OilPurchaseMode') === 1 && isset($b['tank']['preis']) ? $b['tank']['preis'] / max(1, $res['heizwert']) : $po;
             $wv = $w * (1 - $res['abschlag'] / 100);
             $res['schaetzung'] = ['waerme' => $w, 'waermeV' => $wv, 'strom' => $s, 'oelLiter' => $wv / $eta / max(1, $res['heizwert']), 'kostenOel' => $wv / $eta * $poSchaetz, 'kostenWP' => $s * $pe,
@@ -1637,6 +1696,7 @@ class BoschHeatpump extends IPSModuleStrict
         $res['monate'] = array_values(array_slice($monate, -12));
         $res['optimierung'] = $this->Optimierung($tage);
         $res['diag'] = $b['diag'] ?? null;
+        $res['preisWarnungen'] = $res['preise'] ? $this->PreisWarnungen() : [];
         $res['tank'] = ['modus' => $this->ReadPropertyInteger('OilPurchaseMode'), 'fuellung' => $this->ReadPropertyInteger('OilFillLiters')] + ($b['tank'] ?? []);
         return $res;
     }
