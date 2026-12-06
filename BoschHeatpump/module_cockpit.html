@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --heat:#ec8a52;--dhw:#4fb0e0;--cool:#4cc9bd;--idle:#8090a6;--acc:var(--idle);
+  --ok:#5cc98f;--warn:#e7b54a;--bad:#e8695f;
+  --bg:#0c1017;--fg:#e9edf3;--mut:rgba(220,228,240,.58);--faint:rgba(220,228,240,.32);
+  --card:rgba(255,255,255,.035);--card2:rgba(255,255,255,.07);--line:rgba(255,255,255,.07);
+  font-family:"Inter","SF Pro Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+[data-mode=heat]{--acc:var(--heat)}[data-mode=dhw]{--acc:var(--dhw)}[data-mode=cool]{--acc:var(--cool)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum"}
+body{container-type:size;overflow:hidden;font-size:13px}
+#app{position:relative;height:100%;display:flex;flex-direction:column;gap:12px;padding:16px;overflow-y:auto;scrollbar-width:thin;isolation:isolate}
+#app::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60% 50% at 15% 0%,color-mix(in srgb,var(--acc) 10%,transparent),transparent 70%);transition:background 1.5s}
+header{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.brand{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.state{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:300;margin-top:2px}
+.state b{font-weight:600;color:var(--acc);transition:color 1s}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);transition:background 1s}
+.upd{margin-left:auto;font-size:11.5px;color:var(--faint);text-align:right;line-height:1.4}
+.icon{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);display:grid;place-items:center;cursor:pointer;transition:background .2s}
+.icon:hover{background:var(--card2)}
+.icon svg{width:17px;height:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;position:relative}
+.cap{font-size:10.5px;color:var(--mut);letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(230px,1fr);gap:12px;flex-shrink:0}
+.scene{padding:8px;min-height:250px;display:flex}
+.scene svg{width:100%;height:100%}
+.scene text{font-family:inherit;fill:var(--fg)}
+.scene .lbl{fill:var(--faint);font-size:9px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.scene .val{font-size:14px;font-weight:500}
+.scene .big{font-size:32px;font-weight:200}
+.scene .tag{font-size:9.5px;font-weight:600;letter-spacing:.06em}
+.wall{fill:rgba(255,255,255,.025);stroke:rgba(255,255,255,.12);stroke-width:1.1}
+.unit{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.15)}
+.pipe{fill:none;stroke:rgba(255,255,255,.08);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;transition:stroke 1s}
+.pipe.hot{stroke:color-mix(in srgb,var(--heat) 40%,transparent)}
+.pipe.ret{stroke:color-mix(in srgb,var(--dhw) 28%,transparent)}
+.flow{opacity:0;transition:opacity 1.2s}.flow.on{opacity:.85}
+.fan{transform-origin:108px 246px}
+.spin .fan{animation:rot 2.8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.floorglow{opacity:0;transition:opacity 2s}.floorglow.on{opacity:.8}
+.wave{animation:wave 9s linear infinite}
+@keyframes wave{to{transform:translateX(-60px)}}
+.ring{display:flex;flex-direction:column;align-items:center;padding:14px 12px 12px;gap:4px}
+.ring svg{width:100%;max-width:200px;touch-action:none;cursor:grab}
+.ring svg:active{cursor:grabbing}
+.ring .v{font-size:44px;font-weight:200;fill:var(--fg);font-family:inherit;letter-spacing:-.02em}
+.ring .u{font-size:10px;fill:var(--mut);letter-spacing:.16em;font-family:inherit;font-weight:600}
+.knob{fill:#fff}
+.ringbtns{display:flex;gap:10px;align-items:center}
+.rb{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--fg);font-size:18px;cursor:pointer}
+.rb:hover{border-color:var(--acc)}
+.ringinfo{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;width:100%;margin-top:10px}
+.info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex-shrink:0}
+.ic{padding:14px 16px 10px}
+.ic .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ic .hd svg{width:15px;height:15px;color:var(--mut)}
+.ic .main{display:flex;align-items:baseline;gap:6px;margin-bottom:8px}
+.ic .main .n{font-size:28px;font-weight:250;letter-spacing:-.02em}
+.ic .main small{font-size:12.5px;color:var(--mut)}
+.ic .main .side{margin-left:auto;font-size:12px;color:var(--mut)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);font-size:12.5px}
+.kv span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv b{font-weight:500;white-space:nowrap}
+.kv b.on{color:var(--ok)}
+.bottom{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr);gap:12px;flex-shrink:0}
+.modes{display:flex;gap:4px;padding:5px}
+.mode{border:0;background:transparent;color:var(--mut);border-radius:13px;padding:9px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;font:inherit;font-size:11.5px;font-weight:500;min-width:68px;transition:background .25s,color .25s}
+.mode svg{width:19px;height:19px}
+.mode:hover{color:var(--fg)}
+.mode.on{color:var(--fg);background:color-mix(in srgb,var(--acc) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent)}
+.chips{display:flex;gap:7px;flex-wrap:wrap;align-content:center;padding:8px 10px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:7px 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:500;transition:.25s}
+.chip svg{width:15px;height:15px}
+.chip:hover{color:var(--fg);background:var(--card)}
+.chip.on{color:var(--fg);border-color:color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.chip select{all:unset;color:var(--fg);font-weight:600;cursor:pointer}
+.chip select option{color:#000}
+.hints{padding:10px 14px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.hint{display:flex;align-items:center;gap:9px;font-size:12.5px;line-height:1.35}
+.hint i{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--c)}
+.hint.ok{--c:var(--ok)}.hint.info{--c:var(--dhw)}.hint.warn{--c:var(--warn)}.hint.bad{--c:var(--bad)}
+.hint em{font-style:normal;color:var(--mut)}
+.sheet{position:fixed;inset:0;z-index:5;background:rgba(6,9,14,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;justify-content:flex-end;opacity:0;pointer-events:none;transition:opacity .25s}
+.sheet.on{opacity:1;pointer-events:auto}
+.panel{width:min(500px,100%);height:100%;background:#0f141d;border-left:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(24px);transition:transform .25s}
+.sheet.on .panel{transform:none}
+.ph{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ph input{flex:1;font:inherit;color:var(--fg);background:var(--card2);border:1px solid transparent;border-radius:9px;padding:8px 11px;outline:none}
+.ph input:focus{border-color:var(--acc)}
+.list{overflow-y:auto;padding:4px 16px 16px;scrollbar-width:thin}
+.grp{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);font-weight:700;margin:16px 0 4px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);min-height:40px}
+.row .nm{flex:1;min-width:0;font-size:12.5px}
+.vl{font-weight:500;white-space:nowrap}
+.tg{width:38px;height:21px;border-radius:11px;border:0;background:var(--card2);position:relative;cursor:pointer;flex-shrink:0;transition:.2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.2s}
+.tg.on{background:var(--acc)}.tg.on::after{left:20px}
+.st{display:inline-flex;align-items:center;gap:6px;color:var(--mut)}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.st.on{color:var(--fg)}.st.on::before{background:var(--ok)}
+.step{display:inline-flex;align-items:center;gap:2px;background:var(--card2);border-radius:8px;padding:2px}
+.step button{width:25px;height:25px;border:0;border-radius:6px;background:transparent;color:var(--fg);cursor:pointer;font-size:14px}
+.step span{min-width:64px;text-align:center;font-weight:600}
+.row select,.row input[type=text]{font:inherit;font-size:12.5px;color:var(--fg);background:var(--card2);border:0;border-radius:7px;padding:5px 8px}
+.row select option{color:#000}
+.empty{margin:auto;color:var(--mut)}
+[hidden]{display:none!important}
+@container (max-width:1000px){.info{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom{grid-template-columns:auto minmax(0,1fr)}.hints{grid-column:1/-1}}
+@container (max-width:680px){.stage{grid-template-columns:1fr}.info{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}.modes .mode{flex:1}.upd{display:none}}
+</style>
+</head>
+<body>
+<div id="app" data-mode="idle">
+  <header>
+    <div>
+      <div class="brand">Wärmepumpe</div>
+      <div class="state"><span class="dot"></span><span><b id="mode">Bereit</b> <span id="sub" style="color:var(--mut)"></span></span></div>
+    </div>
+    <div class="upd">Aktualisiert<br><span id="upd">–</span></div>
+    <button class="icon" id="openAll" title="Alle Werte" aria-label="Alle Werte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  </header>
+
+  <div class="stage">
+    <div class="card scene">
+      <svg viewBox="0 0 600 320" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4fb0e0"/><stop offset=".6" stop-color="#8a86d8"/><stop offset="1" stop-color="#ec8a52"/></linearGradient>
+          <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.4"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
+          <clipPath id="cTank"><rect x="495" y="150" width="44" height="120" rx="17"/></clipPath>
+          <path id="pSup" d="M172 232 H282 V272 H470"/>
+          <path id="pRet" d="M470 280 H292 V244 H172"/>
+          <path id="pWW" d="M172 232 H262 V190 H495"/>
+        </defs>
+
+        <text class="lbl" x="20" y="30">Außen</text>
+        <text class="big" x="18" y="66" data-v="B_Aussentemperatur">–</text>
+        <text class="tag" x="20" y="86" id="frost" fill="#8ec9ff" opacity="0">FROST</text>
+        <text class="lbl" x="20" y="108" id="dampLbl">gedämpft</text>
+        <text class="val" x="20" y="126" style="font-size:12.5px" data-v="T_GedaempfteAussen">–</text>
+
+        <line x1="0" y1="290" x2="600" y2="290" stroke="rgba(255,255,255,.1)"/>
+
+        <path class="wall" d="M232 132 L404 56 L578 132"/>
+        <rect class="wall" x="242" y="126" width="324" height="164" rx="4"/>
+        <rect id="floorGlow" class="floorglow" x="244" y="210" width="236" height="78" fill="url(#gFloor)"/>
+        <text class="lbl" x="262" y="152">Wohnraum · Soll</text>
+        <text class="val" x="262" y="172" data-v="T_HK1GewaehltRaumTemp">–</text>
+        <text class="lbl" x="418" y="152">Systemdruck</text>
+        <text class="val" x="418" y="172" id="press" data-v="B_Systemdruck">–</text>
+
+        <path class="pipe ret" d="M470 280 H292 V244 H172"/>
+        <path class="pipe hot" d="M172 232 H282 V272 H470"/>
+        <path class="pipe" d="M262 232 V190 H495" id="wwPipe"/>
+
+        <g id="fSup" class="flow">
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#pSup"/></animateMotion></circle>
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="4.5s" begin="-1.5s" repeatCount="indefinite"><mpath href="#pSup"/></animateMotion></circle>
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="4.5s" begin="-3s" repeatCount="indefinite"><mpath href="#pSup"/></animateMotion></circle>
+          <circle r="2.6" style="fill:var(--dhw)"><animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#pRet"/></animateMotion></circle>
+          <circle r="2.6" style="fill:var(--dhw)"><animateMotion dur="4.5s" begin="-2.25s" repeatCount="indefinite"><mpath href="#pRet"/></animateMotion></circle>
+        </g>
+        <g id="fWW" class="flow">
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+          <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+        </g>
+
+        <text class="lbl" x="184" y="212">Vorlauf</text>
+        <text class="val" x="184" y="226" style="font-size:12.5px" data-v="B_VorlaufAktuell">–</text>
+        <text class="lbl" x="184" y="262">Rücklauf</text>
+        <text class="val" x="184" y="276" style="font-size:12.5px" data-v="B_Ruecklauftemperatur">–</text>
+        <text class="lbl" x="300" y="306">Spreizung <tspan data-x="spread" style="fill:var(--fg);letter-spacing:0">–</tspan></text>
+
+        <rect x="494" y="149" width="46" height="122" rx="18" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.18)"/>
+        <g clip-path="url(#cTank)"><g id="tankLvl" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M470 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 V200 H470 Z"/></g></g>
+        <text x="517" y="140" text-anchor="middle" class="lbl">Speicher</text>
+        <text x="517" y="216" text-anchor="middle" class="val" style="font-size:13px;font-weight:600" data-v="B_WWKInternTemp">–</text>
+        <text x="517" y="304" text-anchor="middle" class="tag" id="wwTag" style="fill:var(--dhw)"></text>
+
+        <g id="unit">
+          <rect class="unit" x="40" y="200" width="134" height="90" rx="14"/>
+          <circle cx="108" cy="246" r="31" fill="rgba(0,0,0,.2)" stroke="rgba(255,255,255,.12)"/>
+          <g class="fan" stroke="rgba(255,255,255,.55)" stroke-width="1.8" fill="rgba(255,255,255,.06)" stroke-linejoin="round">
+            <path d="M108 246 C105 230 111 220 119 222 C125 224 121 236 108 246Z"/>
+            <path d="M108 246 C124 243 134 249 132 257 C130 263 118 259 108 246Z"/>
+            <path d="M108 246 C111 262 105 272 97 270 C91 268 95 256 108 246Z"/>
+            <path d="M108 246 C92 249 82 243 84 235 C86 229 98 233 108 246Z"/>
+            <circle cx="108" cy="246" r="3.5" fill="rgba(255,255,255,.7)" stroke="none"/>
+          </g>
+          <circle cx="160" cy="212" r="3" id="led" fill="rgba(220,228,240,.32)"/>
+        </g>
+        <text x="107" y="306" text-anchor="middle" class="lbl" id="unitLbl">–</text>
+        <text x="107" y="190" text-anchor="middle" class="tag" id="auxTag" style="fill:var(--warn)"></text>
+      </svg>
+    </div>
+
+    <div class="card ring" id="ringBox">
+      <div class="cap">Raumtemperatur Soll</div>
+      <svg viewBox="0 0 220 190" id="ring">
+        <defs><linearGradient id="gRing" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4fb0e0"/><stop offset="1" stop-color="#ec8a52"/></linearGradient></defs>
+        <path d="M47.8 172.2 A88 88 0 1 1 172.2 172.2" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="10" stroke-linecap="round"/>
+        <path id="ringP" d="M47.8 172.2 A88 88 0 1 1 172.2 172.2" fill="none" stroke="url(#gRing)" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" opacity=".9"/>
+        <circle id="knob" class="knob" r="8" cx="47.8" cy="172.2"/>
+        <text class="v" x="110" y="118" text-anchor="middle" id="ringV">–</text>
+        <text class="u" x="110" y="140" text-anchor="middle">°C</text>
+      </svg>
+      <div class="ringbtns"><button class="rb" data-rs="-1" aria-label="kälter">−</button><span class="cap" style="min-width:90px;text-align:center">HK1</span><button class="rb" data-rs="1" aria-label="wärmer">+</button></div>
+      <div class="ringinfo" id="ringinfo"></div>
+    </div>
+  </div>
+
+  <div class="info" id="info"></div>
+
+  <div class="bottom">
+    <div class="card modes" id="modes"></div>
+    <div class="card chips" id="chips"></div>
+    <div class="card hints" id="hints"></div>
+  </div>
+
+  <div class="sheet" id="sheet">
+    <div class="panel">
+      <div class="ph"><input type="search" id="q" placeholder="Variable suchen…"><button class="icon" id="closeAll" aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="list" id="list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const INIT = /*BHP_INIT*/null;
+const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+const has = id => id in M, pending = {};
+const ROOM = 'T_HK1GewaehltRaumTemp', RMIN = 15, RMAX = 28, RSTEP = 0.5;
+const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
+
+const num = (v, d) => Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+const prof = id => P[M[id]?.p] || {};
+function fmt(id, v = V[id]) {
+  if (!has(id) || v === undefined || v === null) return '–';
+  const m = M[id], p = prof(id);
+  if (m.t === 0) return v ? 'An' : 'Aus';
+  if (p.e) return (p.e.find(e => e[0] === v) || [0, String(v)])[1];
+  if (m.t === 3) return v === '' ? '–' : v;
+  return num(v, Math.abs(v) >= 1000 ? 0 : (p.d ?? 0)) + (p.s ?? '');
+}
+const fnum = id => has(id) && V[id] !== undefined ? num(V[id], Math.abs(V[id]) >= 1000 ? 0 : (prof(id).d ?? 0)) : '–';
+const val = id => (has(id) ? V[id] : undefined);
+const isOn = id => { const v = val(id); return typeof v === 'string' ? !OFF.includes(v.trim().toLowerCase()) : !!v; };
+const ratio = (a, b) => (b > 0 ? a / b : null);
+
+function send(id, v, delay = 0) {
+  const m = M[id];
+  if (!m) return;
+  if (m.t === 1) v = Math.round(v);
+  if (m.t === 2) v = Math.round(v * 100) / 100;
+  V[id] = v; refresh([id]);
+  clearTimeout(pending[id]);
+  pending[id] = setTimeout(() => { delete pending[id]; if (typeof requestAction === 'function') requestAction(id, v); }, delay);
+}
+
+const IC = {
+  off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg>',
+  hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-12.6 4.2L2.8 15a1.6 1.6 0 0 1 2.5-2L8 15"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
+  away: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c2-6 7-9 13-9 0 6-3 11-9 13z"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/></svg>',
+  fan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 12c0-4 2-6 4-5s0 4-4 5zm0 0c4 0 6 2 5 4s-4 0-5-4zm0 0c0 4-2 6-4 5s0-4 4-5zm0 0c-4 0-6-2-5-4s4 0 5 4z"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'
+};
+
+/* ---------- Bausteine ---------- */
+const kv = (label, id) => has(id) ? `<div class="kv"><span>${label}</span><b data-v="${id}"${M[id].t === 0 ? ` data-onoff="${id}"` : ''}></b></div>` : '';
+const kx = (label, key) => `<div class="kv"><span>${label}</span><b data-x="${key}">–</b></div>`;
+function infoCard(icon, title, mainId, sideHtml, rows) {
+  if (!has(mainId)) return '';
+  return `<div class="card ic"><div class="hd">${icon}<span class="cap">${title}</span></div>
+    <div class="main"><span class="n" data-num="${mainId}"></span><small>${(prof(mainId).s || '').trim()}</small><span class="side">${sideHtml}</span></div>${rows.join('')}</div>`;
+}
+function control(id) {
+  const m = M[id], p = prof(id);
+  if (!m.w) return m.t === 0 ? `<span class="st" data-st="${id}"></span>` : `<span class="vl" data-v="${id}"></span>`;
+  if (m.t === 0) return `<button class="tg" data-tg="${id}" aria-label="${m.n}"></button>`;
+  if (p.e) return `<select data-sel="${id}">${p.e.map(e => `<option value="${e[0]}">${e[1]}</option>`).join('')}</select>`;
+  if (m.t === 3) return `<input type="text" data-txt="${id}" style="width:140px">`;
+  return `<div class="step" data-step="${id}"><button data-d="-1">−</button><span></span><button data-d="1">+</button></div>`;
+}
+
+function build() {
+  if (!INIT) { $('.stage').innerHTML = '<div class="empty">Keine Daten – die Kachel wird von der Instanz befüllt.</div>'; return; }
+
+  $('#ringinfo').innerHTML = [kv('Betriebsart', 'T_HK1Betriebsart'), kv('Vorlauf ber.', 'T_HK1BerechneteVorlauf'), kv('Komfort', 'T_HK1Komforttemperatur'), kv('Eco', 'T_HK1EcoTemp')].join('');
+
+  $('#info').innerHTML = [
+    infoCard(IC.flame, 'Heizkreis 1', 'B_VorlaufAktuell', 'Soll <b data-v="T_HK1BerechneteVorlauf"></b>', [
+      kv('Rücklauf', 'B_Ruecklauftemperatur'), kx('Spreizung', 'spread'), kv('WP-Modus', 'T_HK1WPModus'), kv('Sommerbetrieb', 'T_HK1Sommerbetrieb'), kv('Heizungspumpe', 'B_ModulationHeizpumpe')
+    ]),
+    infoCard(IC.drop, 'Warmwasser', 'B_WWKInternTemp', 'Soll <b data-v="B_WWKSolltemperatur"></b>', [
+      kv('Modus', 'T_WWKBetriebsart'), kv('Ladung', 'B_WWKLaden'), kv('Temperatur ok', 'B_WWKTempOK'), kv('Zirkulation', 'T_WWKZirkModus'), kv('Desinfektion', 'T_WWKDesinfektionstag')
+    ]),
+    infoCard(IC.fan, 'Wärmepumpe', 'B_Kompressorleistung', '<b data-v="B_Kompressordrehzahl"></b>', [
+      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss', 'B_Durchfluss0'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
+    ]),
+    infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
+      kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Starts je Betriebsstunde', 'sph')
+    ])
+  ].join('');
+
+  if (has('T_HK1Betriebsart')) {
+    const icons = {0: IC.off, 1: IC.hand, 2: IC.auto};
+    $('#modes').innerHTML = prof('T_HK1Betriebsart').e.map(e => `<button class="mode" data-mode-v="${e[0]}">${icons[e[0]] || IC.auto}${e[1]}</button>`).join('');
+  } else $('#modes').hidden = true;
+
+  const chips = [];
+  if (has('T_Abwesend')) chips.push(`<button class="chip" data-chip="T_Abwesend">${IC.away}Abwesend</button>`);
+  if (has('B_Silentmodus')) chips.push(`<button class="chip" data-cyc="B_Silentmodus">${IC.moon}Silent <b data-v="B_Silentmodus" style="font-weight:600"></b></button>`);
+  if (has('T_HK1Boost')) chips.push(`<button class="chip" data-chip="T_HK1Boost">${IC.rocket}Boost</button>`);
+  if (has('B_WWKEinmalladung')) chips.push(`<button class="chip" data-chip="B_WWKEinmalladung">${IC.bolt}WW-Ladung</button>`);
+  if (has('T_WWKBetriebsart')) chips.push(`<label class="chip">${IC.drop}<select data-sel="T_WWKBetriebsart">${prof('T_WWKBetriebsart').e.map(e => `<option value="${e[0]}">WW ${e[1]}</option>`).join('')}</select></label>`);
+  $('#chips').innerHTML = chips.join('');
+
+  if (!has(ROOM)) $('#ringBox').hidden = true;
+  if (!has('T_GedaempfteAussen')) $('#dampLbl').style.display = 'none';
+
+  const groups = {};
+  Object.keys(M).forEach(id => (groups[M[id].c] ||= []).push(id));
+  $('#list').innerHTML = Object.entries(groups).map(([c, ids]) => `<div class="grp" data-grp>${CATS[c] || c}</div>` + ids.map(id => `<div class="row" data-name="${M[id].n.toLowerCase()}"><div class="nm">${M[id].n}</div>${control(id)}</div>`).join('')).join('');
+
+  bind();
+  stamp();
+  refresh(Object.keys(M));
+}
+
+/* ---------- Ring-Regler ---------- */
+const RC = {x: 110, y: 110, r: 88, a0: 135, sweep: 270};
+function ringDraw(v) {
+  const t = Math.max(0, Math.min(1, (v - RMIN) / (RMAX - RMIN)));
+  $('#ringP').style.strokeDashoffset = 100 - t * 100;
+  const a = (RC.a0 + RC.sweep * t) * Math.PI / 180;
+  $('#knob').setAttribute('cx', RC.x + RC.r * Math.cos(a));
+  $('#knob').setAttribute('cy', RC.y + RC.r * Math.sin(a));
+  $('#ringV').textContent = num(v, 1);
+}
+function ringValue(ev) {
+  const svg = $('#ring'), pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  let rel = (Math.atan2(p.y - RC.y, p.x - RC.x) * 180 / Math.PI - RC.a0 + 720) % 360;
+  if (rel > RC.sweep) rel = rel > RC.sweep + (360 - RC.sweep) / 2 ? 0 : RC.sweep;
+  return Math.round((RMIN + rel / RC.sweep * (RMAX - RMIN)) / RSTEP) * RSTEP;
+}
+
+function bind() {
+  let drag = false, dv = null;
+  const ring = $('#ring');
+  ring.addEventListener('pointerdown', e => { drag = true; ring.setPointerCapture(e.pointerId); dv = ringValue(e); ringDraw(dv); });
+  ring.addEventListener('pointermove', e => { if (drag) { dv = ringValue(e); ringDraw(dv); } });
+  ring.addEventListener('pointerup', () => { if (drag && dv !== null) send(ROOM, dv); drag = false; });
+  $$('[data-rs]').forEach(b => b.onclick = () => send(ROOM, Math.min(RMAX, Math.max(RMIN, (V[ROOM] ?? 21) + Number(b.dataset.rs) * RSTEP)), 700));
+
+  $('#openAll').onclick = () => $('#sheet').classList.add('on');
+  $('#closeAll').onclick = () => $('#sheet').classList.remove('on');
+  $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.remove('on'); };
+
+  document.addEventListener('click', e => {
+    const md = e.target.closest('[data-mode-v]');
+    if (md) return send('T_HK1Betriebsart', Number(md.dataset.modeV));
+    const ch = e.target.closest('[data-chip]');
+    if (ch) return send(ch.dataset.chip, !V[ch.dataset.chip]);
+    const cy = e.target.closest('[data-cyc]');
+    if (cy) { const id = cy.dataset.cyc, en = prof(id).e, i = en.findIndex(x => x[0] === V[id]); return send(id, en[(i + 1) % en.length][0]); }
+    const tg = e.target.closest('[data-tg]');
+    if (tg) return send(tg.dataset.tg, !V[tg.dataset.tg]);
+    const st = e.target.closest('[data-step] button');
+    if (st) {
+      const id = st.parentElement.dataset.step, p = prof(id);
+      return send(id, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, Number(V[id] ?? 0) + Number(st.dataset.d) * (p.step || 1))), 700);
+    }
+  });
+  document.addEventListener('change', e => {
+    if (e.target.dataset.sel) send(e.target.dataset.sel, Number(e.target.value));
+    if (e.target.dataset.txt) send(e.target.dataset.txt, e.target.value);
+  });
+  $('#q').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('#list .row').forEach(r => r.hidden = q !== '' && !r.dataset.name.includes(q));
+    $$('#list [data-grp]').forEach(g => {
+      let n = g.nextElementSibling, any = false;
+      while (n && !n.matches('[data-grp]')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+      g.hidden = !any;
+    });
+  });
+}
+
+function refresh(ids) {
+  const set = new Set(ids);
+  const each = (attr, fn) => $$(`[${attr}]`).forEach(el => { const id = el.getAttribute(attr); if (set.has(id)) fn(el, id); });
+  each('data-v', (el, id) => el.textContent = fmt(id));
+  each('data-num', (el, id) => el.textContent = fnum(id));
+  each('data-onoff', (el, id) => el.classList.toggle('on', !!V[id]));
+  each('data-st', (el, id) => { el.classList.toggle('on', !!V[id]); el.textContent = V[id] ? 'Aktiv' : 'Aus'; });
+  each('data-tg', (el, id) => el.classList.toggle('on', !!V[id]));
+  each('data-chip', (el, id) => el.classList.toggle('on', !!V[id]));
+  each('data-cyc', (el, id) => el.classList.toggle('on', V[id] !== 0));
+  each('data-sel', (el, id) => el.value = V[id]);
+  each('data-txt', (el, id) => { if (document.activeElement !== el) el.value = V[id] ?? ''; });
+  each('data-step', (el, id) => $('span', el).textContent = fmt(id));
+  if (set.has('T_HK1Betriebsart')) $$('[data-mode-v]').forEach(b => b.classList.toggle('on', Number(b.dataset.modeV) === V.T_HK1Betriebsart));
+  derived();
+}
+
+function setX(key, text) { $$(`[data-x="${key}"]`).forEach(e => e.textContent = text); }
+
+function derived() {
+  const on = id => !!val(id);
+  const mode = on('T_HK1KuehlungAn') ? ['cool', 'Kühlen'] : on('B_WarmwasserAktiv') ? ['dhw', 'Warmwasser'] : on('B_HeizenAktiv') ? ['heat', 'Heizen'] : on('B_KompressorAktiv') ? ['heat', 'Aktiv'] : ['idle', 'Bereit'];
+  $('#app').dataset.mode = mode[0];
+  $('#mode').textContent = mode[1];
+  $('#sub').textContent = has('T_HK1Betriebsart') ? '· ' + fmt('T_HK1Betriebsart') : '';
+
+  /* Szene */
+  const comp = on('B_KompressorAktiv');
+  $('#unit').classList.toggle('spin', comp);
+  $('#led').style.fill = comp ? 'var(--ok)' : '';
+  $('#unitLbl').textContent = comp ? `${fmt('B_Kompressorleistung')} · ${fmt('B_Kompressordrehzahl')}` : 'Standby';
+  $('#auxTag').textContent = isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus') ? 'HEIZSTAB AKTIV' : '';
+  $('#fSup').classList.toggle('on', on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
+  $('#fWW').classList.toggle('on', on('B_WarmwasserAktiv'));
+  $('#wwPipe').classList.toggle('hot', on('B_WarmwasserAktiv'));
+  $('#floorGlow').classList.toggle('on', on('B_HeizenAktiv'));
+  $('#frost').setAttribute('opacity', (val('B_Aussentemperatur') ?? 10) <= 3 ? 1 : 0);
+  $('#wwTag').textContent = on('B_WWKLaden') || on('B_WarmwasserAktiv') ? 'LÄDT' : '';
+  const pr = val('B_Systemdruck');
+  $('#press').style.fill = pr !== undefined && (pr < 1 || pr > 2.5) ? 'var(--warn)' : '';
+
+  const wt = val('B_WWKInternTemp');
+  if (wt !== undefined) $('#tankLvl').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 120}px)`;
+  if (val(ROOM) !== undefined && !document.querySelector('#ring:active')) ringDraw(V[ROOM]);
+
+  /* Kennzahlen */
+  const spread = has('B_VorlaufAktuell') && has('B_Ruecklauftemperatur') ? V.B_VorlaufAktuell - V.B_Ruecklauftemperatur : null;
+  setX('spread', spread === null ? '–' : num(spread, 1) + ' K');
+  const copH = ratio(val('B_HeizenEnergie') || 0, val('B_VerbrauchKompHeizen') || 0);
+  const copW = ratio(val('B_WWKEnergie') || 0, (val('B_VerbrauchKompWWK') || 0) + (val('B_VerbrauchEHeizerWWK') || 0));
+  setX('copH', copH === null ? '–' : num(copH, 2));
+  setX('copW', copW === null ? '–' : num(copW, 2));
+  const sph = ratio(val('B_KompressorStarts') || 0, val('B_WPGesamtbetriebszeit') || 0);
+  setX('sph', sph === null ? '–' : num(sph, 2));
+
+  hints({spread, copH, sph, pr, wt});
+}
+
+function hints(k) {
+  const h = [];
+  if (val('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv']);
+  if (k.pr !== undefined && k.pr < 1) h.push(['warn', `Systemdruck niedrig <em>· ${fmt('B_Systemdruck')}</em>`]);
+  if (k.pr !== undefined && k.pr > 2.5) h.push(['warn', `Systemdruck hoch <em>· ${fmt('B_Systemdruck')}</em>`]);
+  if (k.sph !== null && k.sph > 1.5) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph, 1)} Starts/h</em>`]);
+  if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
+  if (val('B_HeizenAktiv') && k.spread !== null && (k.spread < 2 || k.spread > 10)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
+  const ws = val('B_WWKSolltemperatur');
+  if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
+  if (k.copH !== null && k.copH < 2.5) h.push(['info', `COP Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
+  if (val('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv']);
+  if (val('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv']);
+  if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft']);
+  if (!h.length) h.push(['ok', 'Alles in Ordnung <em>· keine Auffälligkeiten</em>']);
+  $('#hints').innerHTML = '<div class="cap" style="margin-bottom:2px">Hinweise</div>' + h.slice(0, 4).map(([c, t]) => `<div class="hint ${c}"><i></i><span>${t}</span></div>`).join('');
+}
+
+function stamp() { $('#upd').textContent = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', second: '2-digit'}); }
+
+/* HTML-SDK: Inhalt von UpdateVisualizationValue */
+function handleMessage(data) {
+  let upd;
+  try { upd = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { return; }
+  const ids = Object.keys(upd).filter(id => !(id in pending));
+  ids.forEach(id => V[id] = upd[id]);
+  stamp();
+  refresh(ids);
+}
+
+build();
+</script>
+</body>
+</html>

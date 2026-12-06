@@ -1,0 +1,64 @@
+{
+    "elements": [
+        {
+            "type": "ValidationTextBox",
+            "name": "TopicPrefix",
+            "caption": "MQTT topic prefix (EMS-ESP base)"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableBoiler",
+            "caption": "Boiler / heat pump"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableThermostat",
+            "caption": "Thermostat"
+        },
+        {
+            "type": "CheckBox",
+            "name": "EnableEnergy",
+            "caption": "Calculate COP"
+        },
+        {
+            "type": "NumberSpinner",
+            "name": "UpdateInterval",
+            "caption": "Update interval (0 = off)",
+            "suffix": "s",
+            "minimum": 0
+        },
+        {
+            "type": "Select",
+            "name": "TileDesign",
+            "caption": "Tile design",
+            "options": [
+                {
+                    "caption": "Light control style",
+                    "value": 2
+                },
+                {
+                    "caption": "Cockpit",
+                    "value": 1
+                },
+                {
+                    "caption": "Classic",
+                    "value": 0
+                }
+            ]
+        }
+    ],
+    "actions": [
+        {
+            "type": "Button",
+            "caption": "Request update",
+            "onClick": "BHP_RequestUpdate($id);"
+        }
+    ],
+    "status": [
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "MQTT topic prefix is missing"
+        }
+    ]
+}

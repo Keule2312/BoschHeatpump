@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#f5f6f8;--fg:#16191d;--mut:#69717c;--faint:#9aa1ab;--card:rgba(120,130,145,.08);--card2:rgba(120,130,145,.14);
+  --line:rgba(120,130,145,.2);--ok:#16a34a;--warn:#d97706;--bad:#dc2626;
+  --heat:#f97316;--dhw:#0ea5e9;--cool:#06b6d4;--idle:#64748b;--acc:var(--idle);
+  --r:16px;--rs:10px;font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#eef1f5;--mut:#a0a8b3;--faint:#6b7480;--card:rgba(255,255,255,.05);--card2:rgba(255,255,255,.09);--line:rgba(255,255,255,.1)}}
+[data-mode=heat]{--acc:var(--heat)}[data-mode=dhw]{--acc:var(--dhw)}[data-mode=cool]{--acc:var(--cool)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased}
+body{container-type:size;font-size:14px;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column;padding:14px;gap:12px}
+header{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);display:grid;place-items:center;flex-shrink:0;transition:.4s}
+.logo svg{width:24px;height:24px}
+.spin .fan{animation:spin 1.6s linear infinite;transform-origin:12px 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ttl{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.sub{font-size:12px;color:var(--mut)}
+.pill{margin-left:auto;display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-weight:600;font-size:12.5px;white-space:nowrap;transition:.4s}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:pulse 2s infinite}
+[data-mode=idle] .pill i{animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.out{text-align:right;white-space:nowrap}.out b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:4px;padding:4px;background:var(--card);border-radius:12px;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+nav button{flex:1;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;font-size:13px;padding:7px 12px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.2s}
+nav button:hover{color:var(--fg)}
+nav button.on{background:var(--card2);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+main{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.panel{display:none;flex-direction:column;gap:12px;animation:fade .25s ease}
+.panel.on{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.grid2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.lbl{font-size:12px;color:var(--mut);font-weight:500;display:flex;align-items:center;gap:6px}
+.lbl svg{width:14px;height:14px}
+.big{font-size:28px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:4px;line-height:1.1}
+.big small{font-size:14px;font-weight:500;color:var(--mut);margin-left:2px}
+.meta{font-size:12px;color:var(--mut);margin-top:6px;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin-top:10px}
+.bar>div{height:100%;border-radius:3px;background:var(--acc);transition:width .6s}
+h3{font-size:13px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);min-height:44px}
+.row:first-of-type{border-top:0}
+.row .n{flex:1;min-width:0;color:var(--fg)}
+.row .n em{display:block;font-style:normal;font-size:11px;color:var(--faint)}
+.val{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+.seg{display:inline-flex;background:var(--card2);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--mut);font:inherit;font-size:12.5px;font-weight:500;padding:5px 11px;border-radius:7px;cursor:pointer;transition:.15s}
+.seg button.on{background:var(--acc);color:#fff}
+.seg.wide{display:flex}.seg.wide button{flex:1}
+.tg{width:42px;height:24px;border-radius:12px;border:0;background:var(--card2);position:relative;cursor:pointer;flex-shrink:0;transition:.2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.tg.on{background:var(--acc)}.tg.on::after{left:21px}
+.step{display:inline-flex;align-items:center;gap:2px;background:var(--card2);border-radius:9px;padding:3px}
+.step button{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--fg);font-size:16px;cursor:pointer}
+.step button:hover{background:var(--card)}
+.step span{min-width:70px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+select,input[type=text],input[type=search]{font:inherit;color:var(--fg);background:var(--card2);border:1px solid transparent;border-radius:9px;padding:6px 10px;outline:none}
+select:focus,input:focus{border-color:var(--acc)}
+.btn{font:inherit;font-weight:600;font-size:13px;border:0;border-radius:10px;padding:9px 14px;background:var(--acc);color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn.ghost{background:var(--card2);color:var(--fg)}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.st.on::before{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
+.flow svg{width:100%;height:auto;display:block}
+.flow text{fill:var(--fg);font-size:11px;font-family:inherit}
+.flow .m{fill:var(--mut);font-size:10px}
+.flow .node{fill:var(--card2);stroke:var(--line)}
+.flow .pipe{stroke:var(--line);stroke-width:3;fill:none;stroke-linecap:round}
+.flow .live{stroke:var(--acc);stroke-width:3;fill:none;stroke-dasharray:6 8;stroke-linecap:round;animation:dash 1s linear infinite;opacity:0;transition:opacity .4s}
+.flow .live.on{opacity:1}
+@keyframes dash{to{stroke-dashoffset:-14}}
+.dial{display:flex;flex-direction:column;align-items:center;gap:10px}
+.dial svg{width:180px;height:150px}
+.dial .trk{stroke:var(--card2)}.dial .prg{stroke:var(--acc);transition:stroke-dashoffset .4s}
+.dial .dv{font-size:34px;font-weight:600;fill:var(--fg);font-family:inherit}
+.dial .du{font-size:12px;fill:var(--mut);font-family:inherit}
+.tank{display:flex;gap:18px;align-items:center}
+.tank>svg{width:70px;height:130px;flex-shrink:0}
+.tank .shell{fill:var(--card2);stroke:var(--line)}
+.ebar{display:grid;grid-template-columns:88px 1fr 64px;align-items:center;gap:10px;margin:7px 0;font-size:12.5px}
+.ebar .t{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}
+.ebar .t div{height:100%;border-radius:4px;transition:width .6s}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--mut);margin-bottom:6px}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
+.grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:600;margin:16px 0 2px}
+.grp:first-child{margin-top:0}
+.ro{font-size:10.5px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:1px}
+.empty{color:var(--mut);text-align:center;padding:40px}
+[hidden]{display:none!important}
+#compact{grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}#compact .card{padding:10px 12px}#compact .big{font-size:22px}#compact .meta{display:none}
+@container (max-height:340px){nav,main{display:none}#compact{display:grid!important}}
+@container (max-width:420px){.out{display:none}.big{font-size:23px}}
+</style>
+</head>
+<body>
+<div id="app" data-mode="idle">
+  <header>
+    <div class="logo" id="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="17" rx="3"/><g class="fan"><circle cx="12" cy="12" r="1.4"/><path d="M12 10.6c0-2.6 1.2-4 2.8-3.6 1.5.4 1 2.6-1.4 3.6M13.4 12c2.6 0 4 1.2 3.6 2.8-.4 1.5-2.6 1-3.6-1.4M12 13.4c0 2.6-1.2 4-2.8 3.6-1.5-.4-1-2.6 1.4-3.6M10.6 12c-2.6 0-4-1.2-3.6-2.8.4-1.5 2.6-1 3.6 1.4"/></g></svg></div>
+    <div><div class="ttl">Wärmepumpe</div><div class="sub" id="sub">–</div></div>
+    <div class="pill"><i></i><span id="mode">Bereit</span></div>
+    <div class="out"><div class="sub">Außen</div><b data-v="B_Aussentemperatur">–</b></div>
+  </header>
+
+  <div id="compact" class="grid" style="display:none"></div>
+
+  <nav id="nav">
+    <button data-tab="ov" class="on">Übersicht</button>
+    <button data-tab="hk">Heizen</button>
+    <button data-tab="ww">Warmwasser</button>
+    <button data-tab="en">Energie</button>
+    <button data-tab="all">Alle Werte</button>
+  </nav>
+
+  <main>
+    <section class="panel on" id="ov">
+      <div class="grid" id="kpis"></div>
+      <div class="grid2">
+        <div class="card flow">
+          <h3>Anlage</h3>
+          <svg viewBox="0 0 320 150">
+            <path class="pipe" d="M58 75H130"/><path class="pipe" d="M190 75C220 75 225 35 252 35"/><path class="pipe" d="M190 75C220 75 225 115 252 115"/>
+            <path class="live" id="fl-src" d="M58 75H130"/><path class="live" id="fl-hk" d="M190 75C220 75 225 35 252 35"/><path class="live" id="fl-ww" d="M190 75C220 75 225 115 252 115"/>
+            <rect class="node" x="6" y="50" width="52" height="50" rx="12"/><text x="32" y="72" text-anchor="middle">Luft</text><text class="m" x="32" y="87" text-anchor="middle" data-v="B_Aussentemperatur">–</text>
+            <rect class="node" x="130" y="45" width="60" height="60" rx="14"/><text x="160" y="70" text-anchor="middle">WP</text><text class="m" x="160" y="86" text-anchor="middle" data-v="B_Kompressorleistung">–</text>
+            <rect class="node" x="252" y="12" width="62" height="46" rx="12"/><text x="283" y="31" text-anchor="middle">Heizung</text><text class="m" x="283" y="46" text-anchor="middle" data-v="B_VorlaufAktuell">–</text>
+            <rect class="node" x="252" y="92" width="62" height="46" rx="12"/><text x="283" y="111" text-anchor="middle">Wasser</text><text class="m" x="283" y="126" text-anchor="middle" data-v="B_WWKInternTemp">–</text>
+          </svg>
+        </div>
+        <div class="card" id="quick"><h3>Schnellzugriff</h3></div>
+      </div>
+    </section>
+
+    <section class="panel" id="hk">
+      <div class="grid2">
+        <div class="card dial" data-show="T_HK1GewaehltRaumTemp">
+          <div class="lbl" style="align-self:flex-start">Raumtemperatur Soll · Heizkreis 1</div>
+          <svg viewBox="0 0 180 150"><path class="trk" d="M30 130A70 70 0 1 1 150 130" fill="none" stroke-width="12" stroke-linecap="round"/><path class="prg" id="dialp" d="M30 130A70 70 0 1 1 150 130" fill="none" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/><text class="dv" x="90" y="92" text-anchor="middle" id="dialv">–</text><text class="du" x="90" y="112" text-anchor="middle">°C Soll</text></svg>
+          <div class="step" data-step="T_HK1GewaehltRaumTemp" data-min="15" data-max="28"></div>
+        </div>
+        <div class="card" id="hkctl"><h3>Betrieb</h3></div>
+      </div>
+      <div class="card" id="hkrows"><h3>Temperaturen</h3></div>
+    </section>
+
+    <section class="panel" id="ww">
+      <div class="grid2">
+        <div class="card">
+          <div class="tank">
+            <svg viewBox="0 0 70 130"><defs><linearGradient id="wg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#f97316"/></linearGradient><clipPath id="tc"><rect x="6" y="6" width="58" height="118" rx="22"/></clipPath></defs><rect class="shell" x="5" y="5" width="60" height="120" rx="23"/><rect id="tankf" clip-path="url(#tc)" x="6" y="124" width="58" height="0" fill="url(#wg)" opacity=".85" style="transition:.6s"/></svg>
+            <div style="flex:1">
+              <div class="lbl">Speichertemperatur</div>
+              <div class="big"><span data-num="B_WWKInternTemp">–</span><small>°C</small></div>
+              <div class="meta">Soll <span data-v="B_WWKSolltemperatur">–</span></div>
+              <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+                <button class="btn" id="once" data-show="B_WWKEinmalladung"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Einmalladung</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card" id="wwctl"><h3>Betrieb</h3></div>
+      </div>
+      <div class="card" id="wwrows"><h3>Details</h3></div>
+    </section>
+
+    <section class="panel" id="en">
+      <div class="grid" id="ekpis"></div>
+      <div class="card">
+        <h3>Wärme vs. Strom</h3>
+        <div class="legend"><span style="--c:var(--heat)">Wärme erzeugt</span><span style="--c:var(--idle)">Strom verbraucht</span></div>
+        <div id="ebars"></div>
+      </div>
+      <div class="card" id="enrows"><h3>Laufzeiten und Starts</h3></div>
+    </section>
+
+    <section class="panel" id="all">
+      <input type="search" id="q" placeholder="Variable suchen…" style="width:100%">
+      <div class="card" id="alllist"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const INIT = /*BHP_INIT*/null;
+const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+const has = id => id in M;
+const pending = {};
+
+function num(v, d) { return Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}); }
+function prof(id) { return P[M[id]?.p] || {}; }
+function fmt(id, v = V[id]) {
+  if (!has(id) || v === undefined || v === null) return '–';
+  const m = M[id], p = prof(id);
+  if (m.t === 0) return v ? 'An' : 'Aus';
+  if (p.e) return (p.e.find(e => e[0] === v) || [0, String(v)])[1];
+  if (m.t === 3) return v === '' ? '–' : v;
+  return num(v, p.d ?? 0) + (p.s ?? '');
+}
+function fnum(id) { if (!has(id) || V[id] === undefined) return '–'; const v = V[id]; return num(v, Math.abs(v) >= 1000 ? 0 : (prof(id).d ?? 0)); }
+
+function send(id, val, delay = 0) {
+  const m = M[id];
+  if (!m) return;
+  if (m.t === 1) val = Math.round(val);
+  if (m.t === 2) val = Math.round(val * 100) / 100;
+  V[id] = val; refresh([id]);
+  clearTimeout(pending[id]);
+  pending[id] = setTimeout(() => {
+    delete pending[id];
+    if (typeof requestAction === 'function') requestAction(id, val);
+  }, delay);
+}
+
+/* ---------- Bausteine ---------- */
+function control(id, opts = {}) {
+  const m = M[id], p = prof(id);
+  if (!m.w) {
+    if (m.t === 0) return `<span class="st" data-st="${id}"></span>`;
+    return `<span class="val" data-v="${id}"></span>`;
+  }
+  if (m.t === 0) return `<button class="tg" data-tg="${id}" aria-label="${m.n}"></button>`;
+  if (p.e) {
+    if (p.e.length <= 4 && !opts.select) return `<div class="seg${opts.wide ? ' wide' : ''}" data-seg="${id}">${p.e.map(e => `<button data-x="${e[0]}">${e[1]}</button>`).join('')}</div>`;
+    return `<select data-sel="${id}">${p.e.map(e => `<option value="${e[0]}">${e[1]}</option>`).join('')}</select>`;
+  }
+  if (m.t === 3) return `<input type="text" data-txt="${id}" style="width:150px">`;
+  return `<div class="step" data-step="${id}"${opts.min !== undefined ? ` data-min="${opts.min}" data-max="${opts.max}"` : ''}></div>`;
+}
+function row(id, opts = {}) {
+  if (!has(id)) return '';
+  const m = M[id];
+  return `<div class="row" data-name="${m.n.toLowerCase()}"><div class="n">${opts.label || m.n}${opts.hint ? `<em>${opts.hint}</em>` : ''}${opts.ro && !m.w ? '<span class="ro">lesen</span>' : ''}</div>${control(id, opts)}</div>`;
+}
+function rows(el, ids, opts) { el.insertAdjacentHTML('beforeend', ids.map(i => row(i, opts)).join('')); }
+function kpi(label, id, sub, icon = '') {
+  if (!has(id)) return '';
+  return `<div class="card"><div class="lbl">${icon}${label}</div><div class="big"><span data-num="${id}"></span><small>${(prof(id).s || '').trim()}</small></div><div class="meta">${sub || ''}</div></div>`;
+}
+const IC = {
+  flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/></svg>'
+};
+
+/* ---------- Aufbau ---------- */
+function build() {
+  if (!INIT) { $('main').innerHTML = '<div class="empty">Keine Daten – die Kachel wird von der Instanz befüllt.</div>'; return; }
+
+  const k = [
+    kpi('Vorlauf', 'B_VorlaufAktuell', 'Rücklauf <span data-v="B_Ruecklauftemperatur"></span> · Δ <span id="spread">–</span>', IC.flame),
+    kpi('Warmwasser', 'B_WWKInternTemp', 'Soll <span data-v="B_WWKSolltemperatur"></span>', IC.drop),
+    kpi('Leistung', 'B_Kompressorleistung', 'Kompressor <span data-v="B_Kompressordrehzahl"></span>', IC.bolt),
+    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}COP gesamt</div><div class="big"><span data-num="B_COP"></span></div><div class="bar"><div id="copbar" style="width:0"></div></div></div>` : ''
+  ].join('');
+  $('#kpis').innerHTML = k;
+  $('#compact').innerHTML = k;
+
+  rows($('#quick'), ['T_HK1Betriebsart', 'T_WWKBetriebsart', 'B_Silentmodus', 'T_Abwesend'], {wide: false, select: false});
+
+  rows($('#hkctl'), ['T_HK1Betriebsart', 'T_HK1WPModus', 'T_HK1SommerEinstellung', 'T_HK1Boost', 'T_HK1BoostDauer', 'T_Abwesend']);
+  rows($('#hkrows'), ['T_HK1Komforttemperatur', 'T_HK1EcoTemp', 'T_HK1ManuelleTemp', 'T_HK1BerechneteVorlauf', 'T_HK1MinVorlauf', 'T_HK1MaxVorlauf', 'T_HK1Kuehltemperatur', 'T_HK1Temperaturanhebung', 'B_VorlaufGewaehlt']);
+
+  rows($('#wwctl'), ['T_WWKBetriebsart', 'B_WWKGewaehltTemp', 'B_WWKKomfortModus', 'T_WWKZirkModus', 'B_WWKAktiviert']);
+  rows($('#wwrows'), ['B_WWKLaden', 'B_WWKTempOK', 'B_WarmwasserAktiv', 'B_WWKDreiWegeAktiv', 'B_WWKExternTemp', 'B_WWKDurchfluss', 'B_WWKDesinfektionTemp', 'T_WWKDesinfektionstag', 'B_WWKAnzahlStarts']);
+
+  $('#ekpis').innerHTML = [
+    kpi('Wärme gesamt', 'B_GesamtEnergie', 'erzeugt', IC.flame),
+    kpi('Strom gesamt', 'B_GesamtVerbrauch', 'verbraucht', IC.bolt),
+    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}Jahresarbeitszahl</div><div class="big"><span data-num="B_COP"></span></div><div class="meta">Wärme ÷ Strom</div></div>` : ''
+  ].join('');
+  rows($('#enrows'), ['B_WPGesamtbetriebszeit', 'B_BetriebszeitKompHeizen', 'B_BetriebszeitKompWWK', 'B_KompressorStarts', 'B_HeizbetriebStarts', 'B_WWKStartsWP', 'B_VerbrauchEHeizerGesamt']);
+
+  const groups = {};
+  Object.keys(M).forEach(id => (groups[M[id].c] ||= []).push(id));
+  $('#alllist').innerHTML = Object.entries(groups).map(([c, ids]) => `<div class="grp" data-grp>${CATS[c] || c}</div>` + ids.map(i => row(i, {ro: true, select: true})).join('')).join('');
+
+  $$('[data-step]').forEach(el => {
+    el.innerHTML = '<button data-d="-1" aria-label="weniger">−</button><span></span><button data-d="1" aria-label="mehr">+</button>';
+  });
+  $$('[data-show]').forEach(el => { if (!has(el.dataset.show)) el.hidden = true; });
+  bind();
+  refresh(Object.keys(M));
+}
+
+function bind() {
+  $$('nav button').forEach(b => b.onclick = () => {
+    $$('nav button').forEach(x => x.classList.toggle('on', x === b));
+    $$('.panel').forEach(p => p.classList.toggle('on', p.id === b.dataset.tab));
+  });
+  document.addEventListener('click', e => {
+    const tg = e.target.closest('[data-tg]');
+    if (tg) return send(tg.dataset.tg, !V[tg.dataset.tg]);
+    const sb = e.target.closest('[data-seg] button');
+    if (sb) return send(sb.parentElement.dataset.seg, Number(sb.dataset.x));
+    const st = e.target.closest('[data-step] button');
+    if (st) {
+      const box = st.parentElement, id = box.dataset.step, p = prof(id);
+      const min = Number(box.dataset.min ?? p.min ?? -Infinity), max = Number(box.dataset.max ?? p.max ?? Infinity);
+      const next = Math.min(max, Math.max(min, Number(V[id] ?? min) + Number(st.dataset.d) * (p.step || 1)));
+      return send(id, next, 700);
+    }
+  });
+  document.addEventListener('change', e => {
+    if (e.target.dataset.sel) send(e.target.dataset.sel, Number(e.target.value));
+    if (e.target.dataset.txt) send(e.target.dataset.txt, e.target.value);
+  });
+  $('#once')?.addEventListener('click', () => send('B_WWKEinmalladung', true));
+  $('#q').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('#alllist .row').forEach(r => r.hidden = q !== '' && !r.dataset.name.includes(q));
+    $$('#alllist [data-grp]').forEach(g => {
+      let n = g.nextElementSibling, any = false;
+      while (n && !n.matches('[data-grp]')) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+      g.hidden = !any;
+    });
+  });
+}
+
+function refresh(ids) {
+  const set = new Set(ids);
+  const each = (attr, fn) => $$(`[${attr}]`).forEach(el => { const id = el.getAttribute(attr); if (set.has(id)) fn(el, id); });
+  each('data-v', (el, id) => el.textContent = fmt(id));
+  each('data-num', (el, id) => el.textContent = fnum(id));
+  each('data-st', (el, id) => { el.classList.toggle('on', !!V[id]); el.textContent = V[id] ? 'Aktiv' : 'Aus'; });
+  each('data-tg', (el, id) => { el.classList.toggle('on', !!V[id]); el.setAttribute('aria-pressed', !!V[id]); });
+  each('data-seg', (el, id) => $$('button', el).forEach(b => b.classList.toggle('on', Number(b.dataset.x) === V[id])));
+  each('data-sel', (el, id) => el.value = V[id]);
+  each('data-txt', (el, id) => { if (document.activeElement !== el) el.value = V[id] ?? ''; });
+  each('data-step', (el, id) => $('span', el).textContent = fmt(id));
+  derived();
+}
+
+function derived() {
+  const on = id => !!V[id];
+  const mode = on('T_HK1KuehlungAn') ? ['cool', 'Kühlen'] : on('B_WarmwasserAktiv') ? ['dhw', 'Warmwasser'] : on('B_HeizenAktiv') ? ['heat', 'Heizen'] : on('B_KompressorAktiv') ? ['heat', 'Kompressor läuft'] : ['idle', 'Bereit'];
+  $('#app').dataset.mode = mode[0];
+  $('#mode').textContent = mode[1];
+  $('#logo').classList.toggle('spin', on('B_KompressorAktiv'));
+  $('#sub').textContent = has('B_KompressorAktivitaet') && V.B_KompressorAktivitaet ? V.B_KompressorAktivitaet : (has('T_HK1Betriebsart') ? 'HK1 ' + fmt('T_HK1Betriebsart') : 'EMS-ESP');
+
+  const fl = (sel, act) => $(sel)?.classList.toggle('on', act);
+  fl('#fl-src', on('B_KompressorAktiv'));
+  fl('#fl-hk', on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
+  fl('#fl-ww', on('B_WarmwasserAktiv'));
+
+  if (has('B_VorlaufAktuell') && has('B_Ruecklauftemperatur')) $$('#spread').forEach(e => e.textContent = num(V.B_VorlaufAktuell - V.B_Ruecklauftemperatur, 1) + ' K');
+  $$('#copbar').forEach(e => e.style.width = Math.min(100, (V.B_COP || 0) / 6 * 100) + '%');
+
+  const rt = V.T_HK1GewaehltRaumTemp;
+  if (rt !== undefined) {
+    $('#dialv').textContent = num(rt, 1);
+    $('#dialp').style.strokeDashoffset = 100 - Math.max(0, Math.min(100, (rt - 15) / 13 * 100));
+  }
+  const wt = V.B_WWKInternTemp;
+  if (wt !== undefined) {
+    const h = Math.max(0, Math.min(1, (wt - 15) / 50)) * 118;
+    const f = $('#tankf'); f.setAttribute('y', 124 - h); f.setAttribute('height', h);
+  }
+
+  const cats = [
+    ['Heizen', 'B_HeizenEnergie', ['B_VerbrauchKompHeizen']],
+    ['Warmwasser', 'B_WWKEnergie', ['B_VerbrauchKompWWK', 'B_VerbrauchEHeizerWWK']],
+    ['Kühlen', 'B_KuehlenEnergie', ['B_VerbrauchKompKuehlen']]
+  ].filter(c => has(c[1]));
+  const data = cats.map(([n, h, e]) => [n, V[h] || 0, e.reduce((s, i) => s + (V[i] || 0), 0)]);
+  const max = Math.max(1, ...data.flatMap(d => [d[1], d[2]]));
+  $('#ebars').innerHTML = data.map(([n, h, e]) => `
+    <div class="ebar"><span>${n}</span><div class="t"><div style="width:${h / max * 100}%;background:var(--heat)"></div></div><span class="val" style="text-align:right">${num(h, 0)} kWh</span></div>
+    <div class="ebar" style="margin-top:-3px"><span class="meta" style="margin:0">${e > 0 ? 'COP ' + num(h / e, 2) : ''}</span><div class="t"><div style="width:${e / max * 100}%;background:var(--idle)"></div></div><span class="val meta" style="text-align:right;margin:0">${num(e, 0)} kWh</span></div>`).join('');
+}
+
+/* Wird vom HTML-SDK mit dem Inhalt von UpdateVisualizationValue aufgerufen */
+function handleMessage(data) {
+  let upd;
+  try { upd = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { return; }
+  const ids = Object.keys(upd).filter(id => !(id in pending));
+  ids.forEach(id => V[id] = upd[id]);
+  refresh(ids);
+}
+
+build();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+    "translations": {
+        "de": {
+            "MQTT topic prefix (EMS-ESP base)": "MQTT Topic-Prefix (EMS-ESP Basis)",
+            "Boiler / heat pump": "Kessel / Wärmepumpe",
+            "Thermostat": "Thermostat",
+            "Calculate COP": "COP berechnen",
+            "Update interval (0 = off)": "Aktualisierungsintervall (0 = aus)",
+            "Request update": "Aktualisierung anfordern",
+            "MQTT topic prefix is missing": "MQTT Topic-Prefix fehlt",
+            "Tile design": "Kachel-Design",
+            "Classic": "Klassisch",
+            "Cockpit": "Cockpit",
+            "Light control style": "Wie Lichtsteuerung"
+        }
+    }
+}

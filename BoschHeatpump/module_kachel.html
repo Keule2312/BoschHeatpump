@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="de" data-theme="dunkel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Kachel der Wärmepumpe (HTML-SDK) in der Designsprache der Lichtsteuerung:
+     gleiche Farben, Schriften und Bausteine (rcard, room, sec/label, chip, ctl, switch).
+     Klein: Karte mit Kurzinfo. Klick oder große Kachel: Übersicht mit Bereichen. Klick auf einen Bereich: alle Details. -->
+<style>
+/*BHP_FONTS*/
+:root{
+  --bg:#0f1116; --surface:#1b1f28; --surface-2:#252a36; --line:#2d3342;
+  --fg:#eef0f5; --muted:#99a0b2; --faint:#6b7386;
+  --accent:#f5b65a; --accent-ink:#241503; --accent-text:#f5b65a;
+  --lock:#8eb2ff; --bad:#ef6f6f; --warn:#f0a43a; --ok:#5cc98f; --name-schatten:0 1px 10px rgba(0,0,0,.45);
+  --shadow:0 1px 2px rgba(0,0,0,.35); --glow-k:1;
+  --f:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --fd:"Bricolage Grotesque","Figtree",system-ui,sans-serif;
+  color-scheme:dark;
+}
+:root[data-theme="hell"]{
+  --bg:#eceef2; --surface:#ffffff; --surface-2:#f1f3f6; --line:#d8dde5;
+  --fg:#161a22; --muted:#596175; --faint:#8b93a4;
+  --accent:#eaa63f; --accent-ink:#2a1802; --accent-text:#9b5c05;
+  --lock:#3561c9; --bad:#c73c3c; --warn:#a85f00; --ok:#1f8a52; --name-schatten:none;
+  --shadow:0 1px 3px rgba(20,30,50,.12); --glow-k:.7; color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--f);font-size:15px;line-height:1.4;-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#k{position:absolute;inset:0}
+.scroll{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:46px 16px 20px}
+.app{display:flex;flex-direction:column;gap:16px;max-width:1100px;margin:0 auto}
+
+/* Kopf mit Schein in der Farbe des Betriebszustands (wie der Lichtschein der Lichtsteuerung) */
+.top{--glow:0,0,0;--ga:0;position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.top::before{content:"";position:absolute;left:-16px;top:-30px;width:min(560px,90vw);height:150px;pointer-events:none;opacity:calc(var(--ga) * var(--glow-k));transition:opacity .6s,background .6s;
+  background:radial-gradient(70% 80% at 12% 0%, rgba(var(--glow),.6) 0%, rgba(var(--glow),.22) 40%, rgba(var(--glow),0) 80%)}
+.top > *{position:relative}
+.brand .t{font-family:var(--fd);font-weight:700;font-size:22px;line-height:1.1;letter-spacing:-.01em}
+.brand .s{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.sec{display:flex;flex-direction:column;gap:8px}
+.label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.muted{color:var(--muted)}
+
+/* Betriebsart-Knöpfe wie die Hausszenen */
+.hs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.hsb{--glow:0,0,0;--ga:0;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;padding:12px;min-height:62px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.hsb::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:calc(var(--ga) * var(--glow-k));background:radial-gradient(150% 110% at 50% -25%, rgba(var(--glow),.85) 0%, rgba(var(--glow),.3) 45%, rgba(var(--glow),0) 85%)}
+.hsb b,.hsb span{position:relative}
+.hsb b{font-weight:700;font-size:14px}
+.hsb span{font-size:12px;color:var(--muted)}
+.hsb.off b{color:var(--muted)}
+.hsb.sel{border-color:var(--accent)}
+.hsb:active{transform:scale(.98)}
+
+/* Bereichskarten wie die Raumkarten */
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
+.rcard{--glow:0,0,0;--ga:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;
+  padding:12px 14px;border-radius:14px;border:1px solid var(--line);cursor:pointer;height:118px;overflow:hidden;background:var(--surface);transition:border-color .2s;color:var(--fg)}
+.rcard::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:calc(var(--ga) * var(--glow-k));transition:opacity .5s,background .5s;
+  background:radial-gradient(150% 105% at 50% -20%, rgba(var(--glow),1) 0%, rgba(var(--glow),.6) 34%, rgba(var(--glow),.18) 62%, rgba(var(--glow),0) 85%),
+             linear-gradient(180deg, rgba(var(--glow),.28), rgba(var(--glow),0) 75%)}
+.rcard::after{content:"";position:absolute;left:10%;right:10%;top:0;height:3px;border-radius:3px;pointer-events:none;background:rgba(var(--glow),1);opacity:calc(var(--ga) * var(--glow-k));filter:blur(1.5px)}
+.rcard:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.rc-name{position:relative;font-weight:700;font-size:15px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard.on .rc-name{text-shadow:var(--name-schatten)}
+.rc-meta{position:relative;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rcard.on .rc-meta{color:var(--fg);opacity:.85}
+.rc-meta.gross{font-size:20px;font-weight:600;color:var(--fg);opacity:1;letter-spacing:-.01em}
+.rc-icons{position:absolute;left:10px;bottom:9px;display:flex;gap:6px;align-items:center;font-size:12px}
+.rc-more{position:absolute;right:10px;bottom:7px;color:var(--faint);font-size:16px}
+.probl{color:var(--warn);font-weight:700}
+.bad{color:var(--bad)}
+.lockic{display:inline-flex;align-items:center;gap:3px;color:var(--lock);font-weight:600}
+
+/* Kleine Kachel: die Kachel IST die Karte (oben zeichnet IP-Symcon Titel und Vollbild-Knopf) */
+#k > .rcard{position:absolute;inset:0;height:100%;border:0;border-radius:0;padding-top:30px}
+#k > .rcard .rc-name{font-size:17px}
+#k > .rcard .rc-meta{font-size:13.5px}
+#k > .rcard .rc-meta.gross{font-size:26px}
+#k > .rcard .rc-icons{bottom:14px}
+
+/* Detailansicht wie die Raumansicht */
+.room{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:16px}
+.room-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.room-head h2{margin:0;font-family:var(--fd);font-weight:700;font-size:24px;line-height:1.15}
+.room-head .muted{font-size:13px;font-variant-numeric:tabular-nums}
+.zurueck{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 13px 0 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-weight:600;font-size:13px}
+.zurueck svg{width:16px;height:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{position:relative;border:1px solid var(--line);background:var(--surface-2);padding:8px 13px;border-radius:999px;font-weight:600;font-size:13px}
+.chip.active{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.ctl{display:grid;grid-template-columns:120px minmax(0,1fr) 70px;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.ctl output{text-align:right;color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;--p:50%;--track:linear-gradient(90deg,var(--accent) var(--p),var(--surface-2) var(--p));touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--track)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;border:2px solid var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;max-width:100%}
+.switch{position:relative;flex:none;width:46px;height:28px}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch span{position:absolute;inset:0;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);transition:background .2s;pointer-events:none}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:var(--shadow);transition:transform .2s}
+.switch input:checked + span{background:var(--accent);border-color:transparent}
+.switch input:checked + span::after{transform:translateX(18px)}
+
+/* Wertzeilen wie die Lampenzeilen */
+.rows{display:flex;flex-direction:column}
+@media (min-width:760px){ .rows.zwei{display:grid;grid-template-columns:1fr 1fr;column-gap:28px} }
+.row{--lc:120,120,120;display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);min-height:46px}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--line)}
+.row.on .dot{background:rgb(var(--lc));box-shadow:0 0 10px rgba(var(--lc),.7)}
+.ln{flex:1;min-width:0}
+.ln .name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.ln .meta{font-size:12px;color:var(--muted)}
+.wert{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.step{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:2px}
+.step button{width:30px;height:30px;border:0;border-radius:50%;background:transparent;font-size:16px}
+.step button:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.step output{min-width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;font-size:13.5px}
+
+/* Hinweise wie die Sperr-Leiste */
+.hinweis{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;font-size:13.5px;--hc:var(--lock);border:1px solid color-mix(in srgb,var(--hc) 40%,transparent);background:color-mix(in srgb,var(--hc) 10%,transparent)}
+.hinweis b{color:var(--hc)}
+.hinweis.warn{--hc:var(--warn)}.hinweis.bad{--hc:var(--bad)}.hinweis.ok{--hc:var(--ok)}
+.hinweis .muted{margin-left:auto;font-variant-numeric:tabular-nums}
+
+/* Balken Wärme / Strom */
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar-h{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.bar-h span{color:var(--muted)}
+.track{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin-top:4px}
+.track i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.track i.strom{background:var(--faint)}
+
+.suche{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);outline:none}
+.suche:focus{border-color:var(--accent)}
+.fehler{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-size:13px;color:var(--muted)}
+/* Anlagengrafik in den Farben der Lichtsteuerung (hell und dunkel) */
+:root{--heat:#ff8c42;--dhw:#54acff;--cool:#48d6c6}
+.anlage{--vl:var(--heat);--rl:var(--dhw)}
+.anlage.kuehlt{--vl:var(--cool);--rl:#e3a06a}
+/* Kältekreis im Außengerät: Hochdruckseite warm, Niederdruckseite kalt (beim Kühlen getauscht) */
+.anlage{--kh:var(--heat);--kl:var(--dhw)}
+.anlage.kuehlt{--kh:var(--dhw);--kl:var(--heat)}
+.anlage .kk-hi{fill:none;stroke:color-mix(in srgb,var(--kh) 50%,var(--line));stroke-width:2.5;stroke-linejoin:round;transition:stroke 1s,opacity 1s}
+.anlage .kk-lo{fill:none;stroke:color-mix(in srgb,var(--kl) 50%,var(--line));stroke-width:2.5;stroke-linejoin:round;transition:stroke 1s,opacity 1s}
+.anlage .kk-coil{fill:none;stroke-width:2.2;stroke-linejoin:round;transition:stroke 1s,opacity 1s}
+.anlage .kk-coil.hi{stroke:var(--kh)}.anlage .kk-coil.lo{stroke:var(--kl)}
+.anlage #sUnit:not(.spin) .kk-hi,.anlage #sUnit:not(.spin) .kk-lo,.anlage #sUnit:not(.spin) .kk-coil{opacity:.4}
+.anlage .kk-ventil{fill:var(--surface);stroke:var(--muted);stroke-width:1.4}
+.anlage .kk-komp{fill:var(--surface);stroke:var(--muted);stroke-width:1.6;transition:stroke 1s}
+.anlage .spin .kk-komp{stroke:var(--ok)}
+.anlage .kk-pfeil{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.anlage .kk-dot-hi{fill:var(--kh)}.anlage .kk-dot-lo{fill:var(--kl)}
+.anlage .kkn{fill:var(--faint);font-size:8.5px;font-weight:700;letter-spacing:.08em}
+.anlage .kkp{font-size:15px;font-weight:700}
+/* Übersicht: schmal untereinander; ab Tablet quer Grafik links, Bedienung und Bereiche rechts – nutzt die volle Breite */
+.app.ue{max-width:1800px}
+#ue-kopf,#ue-betrieb,#ue-unten{min-width:0}
+#ue-betrieb:empty{display:none}
+@media (min-width:1200px){
+  .app.ue{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);grid-template-areas:"kopf kopf" "anlage betrieb" "anlage bereiche";grid-template-rows:auto auto 1fr;gap:16px 18px;align-items:start}
+  #ue-kopf{grid-area:kopf} #ue-betrieb{grid-area:betrieb} #ue-unten{grid-area:bereiche} .ue-anlage{grid-area:anlage}
+  .ue .anlage svg{max-height:none}
+  .ue .hs{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+}
+@media (min-width:1500px){ .app.ue{grid-template-columns:minmax(0,1.8fr) minmax(420px,1fr)} }
+.anlage{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 10px;display:flex;justify-content:center}
+.anlage svg{width:100%;max-height:460px;display:block}
+.anlage text{font-family:var(--f);fill:var(--fg)}
+.anlage .lbl{fill:var(--faint);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.anlage .val{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.anlage .val.gross{font-size:15px}
+.anlage .val.warnung{fill:var(--warn)}
+.anlage .tankv{font-size:13px;font-weight:700}
+.anlage .big{font-family:var(--fd);font-size:30px;font-weight:700;letter-spacing:-.01em}
+.anlage .tag{font-size:9.5px;font-weight:700;letter-spacing:.08em}
+.anlage .boden{stroke:var(--line)}
+.anlage .wall{fill:var(--surface-2);fill-opacity:.5;stroke:var(--line);stroke-width:1.2}
+.anlage .unit,.anlage .tank{fill:var(--surface-2);stroke:var(--line);stroke-width:1.2}
+.anlage .fanring{fill:var(--bg);fill-opacity:.5;stroke:var(--line)}
+.anlage .fan path{fill:color-mix(in srgb,var(--fg) 8%,transparent);stroke:var(--muted);stroke-width:1.8;stroke-linejoin:round}
+.anlage .nabe{fill:var(--muted)}
+.anlage .led{fill:var(--faint)}.anlage .led.an{fill:var(--ok)}
+.anlage .pipe{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;transition:stroke 1s}
+.anlage .pipe.hot{stroke:color-mix(in srgb,var(--heat) 45%,var(--line))}
+.anlage .pipe.ret{stroke:color-mix(in srgb,var(--dhw) 35%,var(--line))}
+.anlage .pipe.vl{stroke:color-mix(in srgb,var(--vl) 45%,var(--line))}.anlage .pipe.rl{stroke:color-mix(in srgb,var(--rl) 35%,var(--line))}
+.anlage .flow{opacity:0;transition:opacity 1.2s}.anlage .flow.on{opacity:.9}
+.anlage .fan{transform-origin:108px 246px}
+.anlage .spin .fan{animation:bhpdreh 2.8s linear infinite}
+@keyframes bhpdreh{to{transform:rotate(360deg)}}
+.anlage .floorglow{opacity:0;transition:opacity 2s}.anlage .floorglow.on{opacity:calc(.8 * var(--glow-k))}
+.anlage .wave{animation:bhpwelle 9s linear infinite}
+@keyframes bhpwelle{to{transform:translateX(-60px)}}
+.anlage .rad-body{fill:var(--surface-2);stroke:var(--line);stroke-width:1.2;transition:fill 1.5s,stroke 1.5s}
+.anlage .rad-fin{fill:none;stroke:var(--muted);stroke-width:3;stroke-linecap:round;opacity:.55;transition:stroke 1.5s,opacity 1.5s}
+.anlage .rad-ventil{fill:var(--surface-2);stroke:var(--muted);stroke-width:1.4}
+.anlage .rad-waerme path{fill:none;stroke:var(--heat);stroke-width:1.6;stroke-linecap:round;opacity:0}
+.anlage .radiator.warm .rad-body{fill:color-mix(in srgb,var(--heat) 14%,var(--surface-2));stroke:color-mix(in srgb,var(--heat) 50%,var(--line))}
+.anlage .radiator.warm .rad-fin{stroke:var(--heat);opacity:.75}
+.anlage .radiator.warm .rad-waerme path{animation:bhpwaerme 3.2s ease-in-out infinite}
+.anlage .radiator.warm .rad-waerme path:nth-child(2){animation-delay:-1.1s}
+.anlage .radiator.warm .rad-waerme path:nth-child(3){animation-delay:-2.2s}
+@keyframes bhpwaerme{0%{opacity:0;transform:translateY(4px)}50%{opacity:.7}100%{opacity:0;transform:translateY(-6px)}}
+.anlage .radiator.kalt .rad-body{fill:color-mix(in srgb,var(--dhw) 12%,var(--surface-2));stroke:color-mix(in srgb,var(--dhw) 45%,var(--line))}
+.anlage .radiator.kalt .rad-fin{stroke:var(--dhw);opacity:.7}
+.anlage [data-geh]{cursor:pointer}
+.ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
+.label .tipp{text-transform:none;letter-spacing:0;font-weight:400;color:var(--faint)}
+.anlage g[data-geh]:hover .unit,.anlage g[data-geh]:hover .rad-body,.anlage .tank[data-geh]:hover{stroke:var(--accent)}
+.anlage .grill{stroke:var(--line);stroke-width:1.2}
+.anlage .kk.val{font-size:11.5px}
+.anlage .kkh{fill:var(--muted)}.anlage .kkl{stroke:var(--line)}
+.anlage .sym path{fill:none;stroke:var(--faint);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:stroke .6s,opacity .6s,fill .6s}
+.anlage .sym.an path{opacity:1}
+.anlage #symSilent.an path{stroke:var(--lock);fill:color-mix(in srgb,var(--lock) 35%,transparent)}
+.anlage #symAbtau.an path{stroke:var(--cool)}
+.anlage #symStab.an path{stroke:var(--warn);fill:color-mix(in srgb,var(--warn) 45%,transparent)}
+.anlage #symWanne.an path{stroke:var(--heat)}
+/* Schmale Kachel: Kältekreis-Messwerte ausblenden, der Kreis selbst (mit Leistung in der Mitte) bleibt */
+@media (max-width:600px){ .anlage .kk{display:none} }
+@media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
+[hidden]{display:none!important}
+@media (max-width:520px){ .ctl{grid-template-columns:1fr 70px}.ctl > span{grid-column:1/-1} .rgrid{grid-template-columns:1fr 1fr;gap:8px} .scroll{padding:46px 12px 16px} }
+@media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<div id="k"></div>
+<script>
+const INIT = /*BHP_INIT*/null;
+const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
+const GLOW = {heat: '255,140,66', dhw: '84,172,255', cool: '72,214,198', frost: '150,190,255', ok: '92,201,143', warn: '240,164,58'};
+const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
+const ROOM = 'T_HK1GewaehltRaumTemp';
+
+/* ---- Hilfen ---- */
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const has = id => id in M;
+const val = id => (has(id) ? V[id] : undefined);
+const on = id => !!val(id);
+const isOn = id => { const v = val(id); return typeof v === 'string' ? !OFF.includes(v.trim().toLowerCase()) : !!v; };
+const num = (v, d) => Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+const prof = id => P[M[id]?.p] || {};
+const dig = (id, v) => Math.abs(v) >= 1000 ? 0 : (prof(id).d ?? 0);
+function fmt(id, v = val(id)) {
+  if (!has(id) || v === undefined || v === null) return '–';
+  const m = M[id], p = prof(id);
+  if (m.t === 0) return v ? 'An' : 'Aus';
+  if (p.e) return (p.e.find(e => e[0] === v) || [0, String(v)])[1];
+  if (m.t === 3) return v === '' ? '–' : String(v);
+  return num(v, dig(id, v)) + (p.s ?? '');
+}
+const ratio = (a, b) => (b > 0 ? a / b : null);
+const IC = {
+  zurueck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
+  weg: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>'
+};
+
+/* ---- Design aus der Visualisierung (identisch zur Lichtsteuerung) ---- */
+function hexRgb(h){const n=parseInt(String(h).slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255]}
+function zuHex(c){
+  const d = document.createElement('span'); d.style.color = c; document.body.appendChild(d);
+  const m = (getComputedStyle(d).color.match(/[\d.]+/g) || []).map(Number); d.remove();
+  return m.length >= 3 ? '#' + m.slice(0, 3).map(x => Math.round(x).toString(16).padStart(2, '0')).join('') : null;
+}
+const helligkeit = h => { const [r, g, b] = hexRgb(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
+function design(){
+  const css = getComputedStyle(document.documentElement), st = document.documentElement.style;
+  const k = css.getPropertyValue('--card-color').trim(), t = css.getPropertyValue('--content-color').trim(), a = css.getPropertyValue('--accent-color').trim();
+  const karte = k ? zuHex(k) : null;
+  if (karte) {
+    const hell = helligkeit(karte) > 140, text = (t && zuHex(t)) || (hell ? '#16181d' : '#eef0f5');
+    const mix = p => `color-mix(in srgb, ${text} ${p}%, ${karte})`, weiss = p => `color-mix(in srgb, #ffffff ${p}%, ${karte})`;
+    const w = hell ? {'--bg': karte, '--surface': weiss(70), '--surface-2': mix(6), '--line': mix(15), '--fg': text, '--muted': mix(62), '--faint': mix(42)}
+                   : {'--bg': karte, '--surface': mix(5), '--surface-2': mix(10), '--line': mix(18), '--fg': text, '--muted': mix(62), '--faint': mix(42)};
+    Object.entries(w).forEach(([n, v]) => st.setProperty(n, v));
+    document.documentElement.setAttribute('data-theme', hell ? 'hell' : 'dunkel');
+  }
+  const f = a ? zuHex(a) : null;
+  if (f) {
+    const [r, g, b] = hexRgb(f);
+    st.setProperty('--accent', f);
+    st.setProperty('--accent-ink', (css.getPropertyValue('--on-accent-color').trim()) || (0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#1a1206' : '#ffffff'));
+    st.setProperty('--accent-text', `color-mix(in srgb, ${f} 78%, var(--fg))`);
+  }
+}
+
+/* ---- Zustand und Kennzahlen ---- */
+function modus() {
+  if (on('T_HK1KuehlungAn')) return {k: 'cool', t: 'Kühlen'};
+  if (on('B_WarmwasserAktiv')) return {k: 'dhw', t: 'Warmwasser'};
+  if (on('B_HeizenAktiv')) return {k: 'heat', t: 'Heizen'};
+  if (on('B_KompressorAktiv')) return {k: 'heat', t: 'Aktiv'};
+  return {k: '', t: 'Bereit'};
+}
+function kennzahlen() {
+  const spread = has('B_VorlaufAktuell') && has('B_Ruecklauftemperatur') ? val('B_VorlaufAktuell') - val('B_Ruecklauftemperatur') : null;
+  const copH = ratio(val('B_HeizenEnergie') || 0, val('B_VerbrauchKompHeizen') || 0);
+  const copW = ratio(val('B_WWKEnergie') || 0, (val('B_VerbrauchKompWWK') || 0) + (val('B_VerbrauchEHeizerWWK') || 0));
+  const copK = ratio(val('B_KuehlenEnergie') || 0, val('B_VerbrauchKompKuehlen') || 0);
+  const sph = ratio(val('B_KompressorStarts') || 0, val('B_WPGesamtbetriebszeit') || 0);
+  return {spread, copH, copW, copK, sph};
+}
+function hinweise() {
+  const k = kennzahlen(), h = [], pr = val('B_Systemdruck'), wt = val('B_WWKInternTemp'), ws = val('B_WWKSolltemperatur');
+  if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv', '']);
+  if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
+  if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
+  if (k.sph !== null && k.sph > 1.5) h.push(['warn', 'Kompressor taktet häufig', num(k.sph, 1) + ' Starts/h']);
+  if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
+  if (on('B_HeizenAktiv') && k.spread !== null && (k.spread < 2 || k.spread > 10)) h.push(['info', 'Spreizung ungewöhnlich', num(k.spread, 1) + ' K']);
+  if (wt !== undefined && ws !== undefined && wt < ws - 5 && !on('B_WarmwasserAktiv')) h.push(['info', 'Warmwasser unter Soll', num(ws - wt, 1) + ' K']);
+  if (k.copH !== null && k.copH < 2.5) h.push(['info', 'COP Heizen niedrig', num(k.copH, 2)]);
+  if (on('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv', '']);
+  if (on('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv', '']);
+  if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft', fmt('T_Estrichtrocknung')]);
+  return h;
+}
+
+/* ---- Bausteine ---- */
+const glowStyle = (rgb, a) => rgb ? `--glow:${rgb};--ga:${a}` : '';
+function karte(id, name, metaGross, meta, glow, icons = '', aktiv = false) {
+  return `<button class="rcard ${aktiv ? 'on' : ''}" data-geh="${id}" style="${glowStyle(glow, aktiv ? .55 : 0)}">
+    <div class="rc-name">${esc(name)}</div>
+    ${metaGross ? `<div class="rc-meta gross">${metaGross}</div>` : ''}
+    <div class="rc-meta">${meta}</div>
+    ${icons ? `<div class="rc-icons">${icons}</div>` : ''}<span class="rc-more" aria-hidden="true">›</span>
+  </button>`;
+}
+function zeile(id, opts = {}) {
+  if (!has(id)) return '';
+  const m = M[id], name = opts.name || m.n, meta = opts.meta ? `<div class="meta">${opts.meta}</div>` : '';
+  const leuchtet = m.t === 0 ? !!val(id) : !!opts.on;
+  return `<div class="row ${leuchtet ? 'on' : ''}" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
+    <span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta}</div>${steuer(id)}</div>`;
+}
+function zeileX(name, wert, meta = '') {
+  return `<div class="row"><span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div><span class="wert">${wert}</span></div>`;
+}
+function steuer(id) {
+  const m = M[id], p = prof(id), v = val(id);
+  if (!m.w) return `<span class="wert">${esc(fmt(id))}</span>`;
+  if (m.t === 0) return `<label class="switch"><input type="checkbox" data-set="${id}" ${v ? 'checked' : ''} aria-label="${esc(m.n)}"><span></span></label>`;
+  if (p.e) return `<select data-set="${id}" aria-label="${esc(m.n)}">${p.e.map(e => `<option value="${e[0]}" ${e[0] === v ? 'selected' : ''}>${esc(e[1])}</option>`).join('')}</select>`;
+  if (m.t === 3) return `<input class="suche" style="width:150px;padding:7px 9px" data-set="${id}" value="${esc(v ?? '')}" aria-label="${esc(m.n)}">`;
+  return `<span class="step"><button data-step="${id}" data-d="-1" aria-label="weniger">−</button><output>${esc(fmt(id))}</output><button data-step="${id}" data-d="1" aria-label="mehr">+</button></span>`;
+}
+function chipsFuer(id, label) {
+  if (!has(id) || !prof(id).e) return '';
+  return `<div class="sec"><div class="label">${label}</div><div class="chips">${prof(id).e.map(e => `<button class="chip ${e[0] === val(id) ? 'active' : ''}" data-chip="${id}" data-v="${e[0]}">${esc(e[1])}</button>`).join('')}</div></div>`;
+}
+function regler(id, label, min, max, step) {
+  if (!has(id) || !M[id].w) return '';
+  const v = val(id) ?? min, p = Math.max(0, Math.min(100, (v - min) / (max - min) * 100));
+  return `<div class="ctl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${p}%" data-range="${id}" aria-label="${esc(label)}"><output>${esc(fmt(id))}</output></div>`;
+}
+const sec = (label, inhalt, zwei = false) => inhalt.trim() ? `<div class="sec"><div class="label">${label}</div><div class="rows ${zwei ? 'zwei' : ''}">${inhalt}</div></div>` : '';
+
+/* ---- Ansichten ---- */
+function kleineKarte() {
+  const m = modus(), h = hinweise(), schwer = h.some(x => x[0] !== 'info');
+  const icons = `${h.length ? `<span class="${schwer ? 'probl' : 'lockic'}" title="${h.length} Hinweis(e)">${IC.warn}${h.length}</span>` : ''}${on('T_Abwesend') ? `<span class="lockic" title="Abwesend">${IC.weg}</span>` : ''}`;
+  return `<div class="rcard ${m.k ? 'on' : ''}" data-geh="uebersicht" style="${glowStyle(GLOW[m.k], .6)}">
+    <div class="rc-name">${esc(m.t)}${has('T_HK1Betriebsart') ? ' · ' + esc(fmt('T_HK1Betriebsart')) : ''}</div>
+    <div class="rc-meta gross">${esc(fmt('B_VorlaufAktuell'))}</div>
+    <div class="rc-meta">Warmwasser ${esc(fmt('B_WWKInternTemp'))} · Außen ${esc(fmt('B_Aussentemperatur'))}</div>
+    ${icons ? `<div class="rc-icons">${icons}</div>` : ''}
+  </div>`;
+}
+
+function kopf(m) {
+  return `<div class="top" style="${glowStyle(GLOW[m.k], m.k ? 1 : 0)}">
+    <div class="brand"><div class="t">Wärmepumpe</div><div class="s">${esc(m.t)}${has('T_HK1Betriebsart') ? ' · ' + esc(fmt('T_HK1Betriebsart')) : ''} · aktualisiert ${esc(zuletzt)}</div></div>
+    ${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}
+  </div>`;
+}
+
+function uebersicht() {
+  const m = modus(), k = kennzahlen(), h = hinweise();
+  const schwer = h.filter(x => x[0] !== 'info').length;
+  const betrieb = has('T_HK1Betriebsart') ? `<div class="sec"><div class="label">Betriebsart Heizkreis 1</div><div class="hs">${prof('T_HK1Betriebsart').e.map(e => {
+      const sel = e[0] === val('T_HK1Betriebsart');
+      return `<button class="hsb ${sel ? 'sel' : 'off'}" data-chip="T_HK1Betriebsart" data-v="${e[0]}" style="${glowStyle(sel ? (GLOW[m.k] || GLOW.ok) : '', sel ? .5 : 0)}"><b>${esc(e[1])}</b><span>${sel ? 'aktiv' : 'wählen'}</span></button>`;
+    }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div></div>` : '';
+
+  const karten = [
+    karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
+    karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
+    karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '')
+  ].join('');
+
+  return {kopf: kopf(m), betrieb, unten: `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid">${karten}</div></div>`};
+}
+
+/* ---- Anlagengrafik: einmal aufbauen, danach nur Werte und Zustände setzen (Animation läuft durch) ---- */
+// Außengerät mit Kältekreis: Lüfter → Verdampfer (links) → Kompressor (unten) → Verflüssiger (rechts, Wasserseite) → Expansionsventil (oben).
+// Messwerte sitzen an ihrer Stelle im Kreis; fehlt eine Entität, entfällt nur ihre Beschriftung.
+function kkWert(id, x, y, kurz, anker = 'start', titel = '') {
+  if (!has(id)) return '';
+  return `<text class="val kk" x="${x}" y="${y}" text-anchor="${anker}">${titel ? `<title>${titel}</title>` : ''}<tspan class="kkn">${kurz} </tspan><tspan data-sv="${id}">–</tspan></text>`;
+}
+function kkZwei(id, x, y, name, anker = 'start') {
+  if (!has(id)) return '';
+  return `<text class="lbl kk" x="${x}" y="${y}" text-anchor="${anker}">${name}</text><text class="val kk" x="${x}" y="${y + 12}" text-anchor="${anker}" data-sv="${id}">–</text>`;
+}
+function wendel(x, y0, y1) {          // Zickzack eines Wärmetauschers
+  let d = `M${x} ${y0}`, r = true;
+  for (let y = y0 + 7; y <= y1; y += 7, r = !r) d += ` L${x + (r ? 6 : -6)} ${y}`;
+  return d + ` L${x} ${y1 + 4}`;
+}
+function aussengeraet() {
+  const hi = 'M165 246 H210 V124 H168', lo = 'M142 124 H100 V246 H145';
+  const punkte = (pfad, n, dur, cls) => Array.from({length: n}, (_, i) =>
+    `<circle r="2.4" class="${cls}"><animateMotion dur="${dur}s" begin="-${(dur / n * i).toFixed(2)}s" repeatCount="indefinite" path="${pfad}"/></circle>`).join('');
+  return `<g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
+    <rect class="unit" x="10" y="88" width="240" height="202" rx="16"/>
+    <g class="sym" id="symSilent" transform="translate(22 96)"><title>Silentmodus</title><path d="M10 7.5A5 5 0 0 1 4.5 2 5 5 0 1 0 10 7.5z"/></g>
+    <g class="sym" id="symAbtau" transform="translate(40 96)"><title>Abtauen</title><path d="M6 0.5v11M1.2 3.2l9.6 5.6M1.2 8.8l9.6-5.6"/></g>
+    <g class="sym" id="symStab" transform="translate(58 96)"><title>Elektro-Heizstab</title><path d="M7 0.5 2.5 7h3.5l-1 4.5L10 5H6.5z"/></g>
+    <g class="sym" id="symWanne" transform="translate(76 96)"><title>Heizung Kondensatwanne / Heizband</title><path d="M1 9h10M2.5 6.5c1-1 1-2 0-3s-1-2 0-3M6 6.5c1-1 1-2 0-3s-1-2 0-3M9.5 6.5c1-1 1-2 0-3s-1-2 0-3"/></g>
+    <circle cx="239" cy="101.5" r="3" id="sLed" class="led"/>
+
+    <circle class="fanring" cx="50" cy="192" r="27"/>
+    <g transform="translate(50 192) scale(.82) translate(-108 -246)"><g class="fan">
+      <path d="M108 246 C105 230 111 220 119 222 C125 224 121 236 108 246Z"/><path d="M108 246 C124 243 134 249 132 257 C130 263 118 259 108 246Z"/>
+      <path d="M108 246 C111 262 105 272 97 270 C91 268 95 256 108 246Z"/><path d="M108 246 C92 249 82 243 84 235 C86 229 98 233 108 246Z"/>
+      <circle cx="108" cy="246" r="3.5" class="nabe"/>
+    </g></g>
+    ${kkZwei('B_TL2', 50, 236, 'Luft', 'middle')}
+
+    <path class="kk-lo" d="${lo}"/><path class="kk-hi" d="${hi}"/>
+    <path class="kk-coil lo" d="${wendel(100, 140, 220)}"/>
+    <path class="kk-coil hi" d="${wendel(210, 140, 220)}"/>
+    <path class="kk-ventil" d="M142 117 L168 131 V117 L142 131 Z"><title>Expansionsventil</title></path>
+    <circle class="kk-komp" cx="155" cy="246" r="10"><title>Kompressor</title></circle>
+    <path class="kk-pfeil" d="M151 241.5 L159.5 246 L151 250.5"/>
+    <g id="sKkFlow" class="flow">${punkte(hi, 3, 3.2, 'kk-dot-hi')}${punkte(lo, 3, 3.2, 'kk-dot-lo')}</g>
+    <path class="pipe hot vl" d="M216 232 H250"/><path class="pipe ret rl" d="M216 244 H250"/>
+
+    ${kkWert('B_PL1', 94, 128, 'ND', 'end', 'Niederdruck-Temperatur')}
+    ${kkWert('B_PH1', 210, 111, 'HD', 'end', 'Hochdruck-Temperatur')}
+    ${kkWert('B_TR3', 155, 145, 'flüssig', 'middle', 'Kältemittel flüssig')}
+    ${kkZwei('B_TR4', 110, 164, 'Verdampfer')}
+    <text class="val kkp" x="155" y="194" text-anchor="middle" id="sKkP">–</text>
+    <text class="lbl" x="155" y="206" text-anchor="middle" id="sKkD"></text>
+    ${kkZwei('B_TC3', 200, 220, 'Verflüssiger', 'end')}
+    ${kkWert('B_TR5', 96, 268, 'SG', 'start', 'Saugseite')}
+    ${kkWert('B_TR6', 214, 268, 'HG', 'end', 'Heißgas')}
+    ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
+  </g>
+  <text x="130" y="306" text-anchor="middle" class="lbl" id="sUnitL">–</text>`;
+}
+const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
+  <svg viewBox="0 0 680 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
+    <defs>
+      <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
+      <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
+      <clipPath id="cTank"><rect x="495" y="150" width="44" height="120" rx="17"/></clipPath>
+      <path id="pSupR" d="M170 232 H300 V222 H322"/><path id="pRetR" d="M418 256 H440 V284 H292 V244 H170"/>
+      <path id="pSupF" d="M170 232 H282 V272 H470"/><path id="pRetF" d="M470 280 H292 V244 H170"/>
+      <path id="pWW" d="M170 232 H262 V186 H495"/>
+    </defs>
+    <text class="lbl" x="20" y="28">Außen</text>
+    <text class="big" x="18" y="60" data-geh="au" data-sv="B_Aussentemperatur">–</text>
+    <text class="tag" x="20" y="78" id="sFrost" style="fill:var(--lock)" opacity="0">FROST</text>
+    <text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
+    <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text>
+    <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
+    <g transform="translate(80 0)">
+    <path class="wall" d="M232 132 L404 56 L578 132"/>
+    <rect class="wall" x="242" y="126" width="324" height="164" rx="4"/>
+    <text class="lbl" x="262" y="150">Raum · Soll</text>
+    <text class="val gross" x="262" y="168" data-sv="T_HK1GewaehltRaumTemp">–</text>
+    <text class="lbl" x="372" y="150">Systemdruck</text>
+    <text class="val gross" x="372" y="168" id="sPress" data-sv="B_Systemdruck">–</text>
+    <path class="pipe" id="sWWPipe" d="M262 232 V186 H495"/>
+
+    <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
+    <g id="sHkRad">
+      <path class="pipe ret rl" d="M418 256 H440 V284 H292 V244 H170"/><path class="pipe hot vl" d="M170 232 H300 V222 H322"/>
+      <g id="sRad" class="radiator" data-geh="hk"><title>Heizkreis 1 öffnen</title>
+        <rect class="rad-body" x="322" y="214" width="96" height="48" rx="5"/>
+        <path class="rad-fin" d="M336 219V257M348 219V257M360 219V257M372 219V257M384 219V257M396 219V257M408 219V257"/>
+        <circle class="rad-ventil" cx="316" cy="222" r="4"/>
+        <g class="rad-waerme"><path d="M346 207 q-4 -4 0 -8 t0 -8"/><path d="M370 207 q-4 -4 0 -8 t0 -8"/><path d="M394 207 q-4 -4 0 -8 t0 -8"/></g>
+      </g>
+      <text class="lbl" x="370" y="275" text-anchor="middle" id="sRadL">Heizkörper</text>
+      <g id="sFSupR" class="flow">
+        <circle r="3" style="fill:var(--vl)"><animateMotion dur="3s" repeatCount="indefinite"><mpath href="#pSupR"/></animateMotion></circle>
+        <circle r="3" style="fill:var(--vl)"><animateMotion dur="3s" begin="-1.5s" repeatCount="indefinite"><mpath href="#pSupR"/></animateMotion></circle>
+        <circle r="2.6" style="fill:var(--rl)"><animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#pRetR"/></animateMotion></circle>
+        <circle r="2.6" style="fill:var(--rl)"><animateMotion dur="4.5s" begin="-2.25s" repeatCount="indefinite"><mpath href="#pRetR"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- Heizkreis mit Fußbodenheizung (Heizungstyp Fußboden) -->
+    <g id="sHkFbh" style="display:none" data-geh="hk">
+      <rect id="sFloor" class="floorglow" x="244" y="210" width="236" height="78" fill="url(#gFloor)"/>
+      <path class="pipe ret rl" d="M470 280 H292 V244 H170"/><path class="pipe hot vl" d="M170 232 H282 V272 H470"/>
+      <text class="lbl" x="380" y="264" text-anchor="middle">Fußbodenheizung</text>
+      <g id="sFSupF" class="flow">
+        <circle r="3" style="fill:var(--vl)"><animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#pSupF"/></animateMotion></circle>
+        <circle r="3" style="fill:var(--vl)"><animateMotion dur="4.5s" begin="-1.5s" repeatCount="indefinite"><mpath href="#pSupF"/></animateMotion></circle>
+        <circle r="3" style="fill:var(--vl)"><animateMotion dur="4.5s" begin="-3s" repeatCount="indefinite"><mpath href="#pSupF"/></animateMotion></circle>
+        <circle r="2.6" style="fill:var(--rl)"><animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#pRetF"/></animateMotion></circle>
+        <circle r="2.6" style="fill:var(--rl)"><animateMotion dur="4.5s" begin="-2.25s" repeatCount="indefinite"><mpath href="#pRetF"/></animateMotion></circle>
+      </g>
+    </g>
+    <g id="sFWW" class="flow">
+      <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+      <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+      <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
+    </g>
+    <text class="lbl" x="184" y="212">Vorlauf</text><text class="val" x="184" y="226" data-sv="B_VorlaufAktuell">–</text>
+    <text class="lbl" x="184" y="262">Rücklauf</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text>
+    <text class="lbl" x="300" y="306">Spreizung <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
+    <rect class="tank" data-geh="ww" x="494" y="149" width="46" height="122" rx="18"/>
+    <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M470 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 V200 H470 Z"/></g></g>
+    <text x="517" y="140" text-anchor="middle" class="lbl">Speicher</text>
+    <text x="517" y="216" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
+    <text x="517" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
+    </g>
+    <!-- Außengerät mit Kältekreis (antippen öffnet „Wärmepumpe“) -->
+    ${aussengeraet()}
+  </svg></div></div>`;
+
+function szeneAktualisieren() {
+  const s = document.getElementById('anlage'); if (!s) return;
+  const q = sel => s.querySelector(sel), comp = on('B_KompressorAktiv');
+  s.querySelectorAll('[data-sv]').forEach(t => t.textContent = fmt(t.dataset.sv));
+  q('#sUnit').classList.toggle('spin', comp);
+  q('#sLed').classList.toggle('an', comp);
+  s.classList.toggle('kuehlt', on('T_HK1KuehlungAn'));
+  // Status-Symbole am Außengerät
+  const akt = String(val('B_KompressorAktivitaet') ?? '').toLowerCase();
+  const abtau = on('B_ManuelleEnteisung') || /abtau|defrost|enteis/.test(akt);
+  const sym = (id, an) => q(id).classList.toggle('an', !!an);
+  sym('#symSilent', has('B_Silentmodus') && val('B_Silentmodus') !== 0);
+  sym('#symAbtau', abtau);
+  sym('#symStab', isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus'));
+  sym('#symWanne', on('B_KondensatwanneHeizung') || on('B_Heizband'));
+  q('#sKkFlow').classList.toggle('on', comp && !abtau);
+  q('#sKkP').textContent = abtau ? 'Abtauen' : comp ? fmt('B_Kompressorleistung') : 'Standby';
+  q('#sKkD').textContent = comp && !abtau ? fmt('B_Kompressordrehzahl') : '';
+  q('#sUnitL').textContent = has('B_KompressorAktivitaet') && isOn('B_KompressorAktivitaet') ? fmt('B_KompressorAktivitaet') : (comp ? 'Kompressor läuft' : 'Kompressor aus');
+  q('#sFWW').classList.toggle('on', on('B_WarmwasserAktiv'));
+  q('#sWWPipe').classList.toggle('hot', on('B_WarmwasserAktiv'));
+  // Heizkreis: Fußboden (Heizungstyp 3) oder Heizkörper (1, 2 oder unbekannt)
+  const typ = val('T_HK1Heizungstyp'), fbh = typ === 3, heizt = on('B_HeizenAktiv') || on('T_HK1KuehlungAn');
+  q('#sHkFbh').style.display = fbh ? '' : 'none';
+  q('#sHkRad').style.display = fbh ? 'none' : '';
+  q('#sRadL').textContent = typ === 2 ? 'Konvektor' : 'Heizkörper';
+  q('#sFSupR').classList.toggle('on', heizt);
+  q('#sFSupF').classList.toggle('on', heizt);
+  q('#sRad').classList.toggle('warm', on('B_HeizenAktiv'));
+  q('#sRad').classList.toggle('kalt', on('T_HK1KuehlungAn'));
+  q('#sFloor').classList.toggle('on', on('B_HeizenAktiv'));
+  q('#sFrost').setAttribute('opacity', (val('B_Aussentemperatur') ?? 10) <= 3 ? 1 : 0);
+  q('#sDampL').style.display = has('T_GedaempfteAussen') ? '' : 'none';
+  q('#sWWTag').textContent = on('B_WWKLaden') || on('B_WarmwasserAktiv') ? 'LÄDT' : '';
+  const pr = val('B_Systemdruck');
+  q('#sPress').classList.toggle('warnung', pr !== undefined && (pr < 1 || pr > 2.5));
+  const k = kennzahlen();
+  q('#sSpread').textContent = k.spread === null ? '–' : num(k.spread, 1) + ' K';
+  const wt = val('B_WWKInternTemp');
+  if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 120}px)`;
+}
+
+function rahmen(titel, unter, inhalt) {
+  return `<div class="app"><div class="room">
+    <div class="room-head"><div><h2>${esc(titel)}</h2><div class="muted">${unter}</div></div>
+      <button class="zurueck" data-geh="uebersicht">${IC.zurueck}Übersicht</button></div>
+    ${inhalt}</div></div>`;
+}
+
+const DETAIL = {
+  hk() {
+    const k = kennzahlen();
+    return rahmen('Heizkreis 1', `${esc(fmt('B_VorlaufAktuell'))} Vorlauf · ${on('B_HeizenAktiv') ? 'heizt' : 'heizt nicht'}`,
+      chipsFuer('T_HK1Betriebsart', 'Betriebsart') + chipsFuer('T_HK1WPModus', 'Wärmepumpen-Modus') + chipsFuer('T_HK1SommerEinstellung', 'Sommer / Winter') +
+      `<div class="sec"><div class="label">Solltemperaturen</div>${regler(ROOM, 'Raum Soll', 15, 28, .5)}${regler('T_HK1Komforttemperatur', 'Komfort', 15, 28, .5)}${regler('T_HK1EcoTemp', 'Eco', 10, 24, .5)}</div>` +
+      sec('Temperaturen', zeile('B_VorlaufAktuell', {name: 'Vorlauf', meta: 'berechnet ' + esc(fmt('T_HK1BerechneteVorlauf'))}) + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf'}) +
+        zeileX('Spreizung', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'Vorlauf minus Rücklauf') + zeile('T_HK1MinVorlauf', {name: 'Vorlauf min'}) + zeile('T_HK1MaxVorlauf', {name: 'Vorlauf max'}) +
+        zeile('B_HydrWeiche', {name: 'Hydraulische Weiche'}) + zeile('T_HK1Temperaturanhebung', {name: 'Temperaturanhebung'}) + zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) +
+      sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + zeile('T_Abwesend', {name: 'Abwesend'}) +
+        zeile('T_HK1Urlaubsmodus', {name: 'Urlaubsmodus'}) + zeile('T_HK1Sommerbetrieb', {name: 'Sommerbetrieb'}) + zeile('B_ModulationHeizpumpe', {name: 'Heizungspumpe'}), true));
+  },
+  ww() {
+    return rahmen('Warmwasser', `${esc(fmt('B_WWKInternTemp'))} · Soll ${esc(fmt('B_WWKSolltemperatur'))}${on('B_WWKLaden') ? ' · lädt' : ''}`,
+      chipsFuer('T_WWKBetriebsart', 'Modus') +
+      `<div class="sec"><div class="label">Temperatur</div>${regler('B_WWKGewaehltTemp', 'Gewählt', 30, 65, 1)}${has('B_WWKEinmalladung') ? `<div class="chips"><button class="chip ${on('B_WWKEinmalladung') ? 'active' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">Einmalladung ${on('B_WWKEinmalladung') ? 'läuft' : 'starten'}</button></div>` : ''}</div>` +
+      sec('Status', zeile('B_WWKLaden', {name: 'Ladung', lc: GLOW.dhw}) + zeile('B_WarmwasserAktiv', {name: 'Warmwasser aktiv', lc: GLOW.dhw}) + zeile('B_WWKTempOK', {name: 'Temperatur ok'}) +
+        zeile('B_WWKDreiWegeAktiv', {name: '3-Wege-Ventil'}) + zeile('B_WWKExternTemp', {name: 'Temperatur TW1'}) + zeile('B_WWKDurchfluss', {name: 'Durchfluss'}), true) +
+      chipsFuer('T_WWKZirkModus', 'Zirkulation') +
+      sec('Desinfektion und Programm', zeile('T_WWKDesinfizieren', {name: 'Desinfektion'}) + zeile('T_WWKDesinfektionstag', {name: 'Tag'}) + zeile('B_WWKDesinfektionTemp', {name: 'Temperatur'}) +
+        zeile('B_WWKKomfortModus', {name: 'Komfort'}) + zeile('B_WWKAnzahlStarts', {name: 'Starts'}) + zeile('B_WWKAktiveZeit', {name: 'Aktive Zeit'}), true));
+  },
+  wp() {
+    const comp = on('B_KompressorAktiv');
+    return rahmen('Wärmepumpe', comp ? `${esc(fmt('B_Kompressorleistung'))} · ${esc(fmt('B_Kompressordrehzahl'))}` : 'Kompressor aus',
+      chipsFuer('B_Silentmodus', 'Silentmodus') +
+      sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Leistung'}) +
+        zeile('B_AktKompressorleistung', {name: 'Leistung aktuell'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}), true) +
+      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_Durchfluss0', {name: 'Durchfluss PC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1'}) +
+        zeile('B_Heizungspumpe', {name: 'Heizungspumpe'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
+      sec('Kältekreis', ['B_TC0', 'B_TC1', 'B_TC3', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_TL2', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
+      sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true));
+  },
+  ef() {
+    const k = kennzahlen();
+    const bereiche = [['Heizen', 'B_HeizenEnergie', ['B_VerbrauchKompHeizen'], k.copH], ['Warmwasser', 'B_WWKEnergie', ['B_VerbrauchKompWWK', 'B_VerbrauchEHeizerWWK'], k.copW], ['Kühlen', 'B_KuehlenEnergie', ['B_VerbrauchKompKuehlen'], k.copK]].filter(b => has(b[1]));
+    const daten = bereiche.map(([n, w, s, c]) => [n, val(w) || 0, s.reduce((a, i) => a + (val(i) || 0), 0), c]);
+    const max = Math.max(1, ...daten.flatMap(d => [d[1], d[2]]));
+    const bars = daten.map(([n, w, s, c]) => `<div><div class="bar-h"><b>${n}</b><span>COP ${c === null ? '–' : num(c, 2)}</span></div>
+      <div class="bar-h"><span>Wärme</span><span>${num(w, 0)} kWh</span></div><div class="track"><i style="width:${w / max * 100}%"></i></div>
+      <div class="bar-h" style="margin-top:6px"><span>Strom</span><span>${num(s, 0)} kWh</span></div><div class="track"><i class="strom" style="width:${s / max * 100}%"></i></div></div>`).join('');
+    return rahmen('Effizienz', `COP gesamt ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}`,
+      `<div class="sec"><div class="label">Wärme und Strom</div><div class="bars">${bars}</div></div>` +
+      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'COP gesamt', meta: 'Wärme ÷ Strom'}), true) +
+      sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
+        zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Starts je Betriebsstunde', k.sph === null ? '–' : num(k.sph, 2), 'unter 1 ist gut') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
+  },
+  au() {
+    return rahmen('Außen', `${esc(fmt('B_Aussentemperatur'))} · gedämpft ${esc(fmt('T_GedaempfteAussen'))}`,
+      sec('Temperaturen', zeile('B_Aussentemperatur', {name: 'Außentemperatur'}) + zeile('T_GedaempfteAussen', {name: 'Gedämpft', meta: 'träge Gebäudemittel'}) + zeile('B_TL2', {name: 'Lufteintritt TL2'}) + zeile('T_MinAussentemperatur', {name: 'Auslegung min'}), true) +
+      chipsFuer('T_Gebaeudetyp', 'Gebäudetyp') +
+      sec('Einstellungen', zeile('T_DaempfungAussen', {name: 'Dämpfung'}) + zeile('T_HK1Frostschutztemp', {name: 'Frostschutz ab'}) + zeile('T_HK1Absenkschwelle', {name: 'Absenkschwelle'}) + zeile('T_HK1DurchheizenUnter', {name: 'Durchheizen unter'}), true));
+  },
+  hi() {
+    const h = hinweise();
+    const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
+      : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
+    return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · Starts je Betriebsstunde über 1,5 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+  },
+  alle() {
+    const gruppen = {};
+    Object.keys(M).forEach(id => (gruppen[M[id].c] ||= []).push(id));
+    return rahmen('Alle Werte', `${Object.keys(M).length} Variablen`,
+      `<input class="suche" type="search" id="q" placeholder="Variable suchen …" value="${esc(suche)}">` +
+      Object.entries(gruppen).map(([c, ids]) => `<div class="sec" data-gruppe><div class="label">${esc(CATS[c] || c)}</div><div class="rows zwei">${ids.map(i => zeile(i)).join('')}</div></div>`).join(''));
+  }
+};
+
+/* ---- Zeichnen ---- */
+let ansicht = null, suche = '', zuletzt = '–';
+const klein = () => !(window.innerWidth >= 300 && window.innerHeight >= 300);
+function zeichnen() {
+  const el = document.getElementById('k');
+  design();
+  if (!INIT) { el.innerHTML = '<div class="fehler">Keine Daten – die Kachel wird von der Instanz befüllt.</div>'; return; }
+  const a = ansicht || (klein() ? 'karte' : 'uebersicht');
+  const oben = el.firstElementChild && el.firstElementChild.classList.contains('scroll') ? el.firstElementChild.scrollTop : 0;
+  if (a === 'karte') { el.innerHTML = kleineKarte(); return; }
+  if (a === 'uebersicht') {
+    const u = uebersicht(), kopf0 = document.getElementById('ue-kopf');
+    if (kopf0) {                       // Übersicht steht schon: Grafik bleibt stehen, nur der Rest wird neu gezeichnet
+      kopf0.innerHTML = u.kopf;
+      document.getElementById('ue-betrieb').innerHTML = u.betrieb;
+      document.getElementById('ue-unten').innerHTML = u.unten;
+    } else {
+      el.innerHTML = `<div class="scroll"><div class="app ue"><div id="ue-kopf">${u.kopf}</div><div id="ue-betrieb">${u.betrieb}</div>${SZENE}<div id="ue-unten">${u.unten}</div></div></div>`;
+    }
+    szeneAktualisieren();
+    return;
+  }
+  el.innerHTML = `<div class="scroll">${DETAIL[a]()}</div>`;
+  if (oben && el.firstElementChild) el.firstElementChild.scrollTop = oben;
+  if (a === 'alle') filtern();
+}
+function filtern() {
+  const q = suche.trim().toLowerCase();
+  document.querySelectorAll('[data-gruppe]').forEach(g => {
+    let sichtbar = 0;
+    g.querySelectorAll('.row').forEach(r => { const ja = !q || r.dataset.name.includes(q); r.hidden = !ja; if (ja) sichtbar++; });
+    g.hidden = !sichtbar;
+  });
+}
+
+/* ---- Bedienung: jede Variable über RequestAction der Instanz ---- */
+function setzen(id, v) {
+  const m = M[id]; if (!m) return;
+  if (m.t === 0) v = !!v; else if (m.t === 1) v = Math.round(v); else if (m.t === 2) v = Math.round(v * 100) / 100; else v = String(v);
+  V[id] = v;
+  if (typeof requestAction === 'function') requestAction(id, v);
+  else (window.__aktionen = window.__aktionen || []).push([id, v]);
+  zeichnen();
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-geh]');
+  if (g) { ansicht = g.dataset.geh; if (ansicht !== 'alle') suche = ''; const s = document.querySelector('.scroll'); zeichnen(); const n = document.querySelector('.scroll'); if (n && s !== n) n.scrollTop = 0; return; }
+  const c = e.target.closest('[data-chip]');
+  if (c) return setzen(c.dataset.chip, Number(c.dataset.v));
+  const st = e.target.closest('[data-step]');
+  if (st) { const id = st.dataset.step, p = prof(id); return setzen(id, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, Number(val(id) ?? 0) + Number(st.dataset.d) * (p.step || 1)))); }
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.id === 'q') { suche = el.value; filtern(); return; }
+  if (el.dataset.range) {
+    const min = +el.min, max = +el.max, id = el.dataset.range;
+    el.style.setProperty('--p', ((el.value - min) / (max - min) * 100) + '%');
+    const out = el.parentElement.querySelector('output'); if (out) out.textContent = fmt(id, Number(el.value));
+  }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.range) return setzen(el.dataset.range, Number(el.value));
+  if (el.dataset.set) {
+    const m = M[el.dataset.set];
+    return setzen(el.dataset.set, m.t === 0 ? el.checked : m.t === 3 ? el.value : Number(el.value));
+  }
+});
+
+/* Neue Werte von der Instanz (UpdateVisualizationValue) – nicht neu zeichnen, solange ein Regler gezogen oder eine Auswahl offen ist */
+let zieht = false, spaeter = false;
+const istRegler = el => el && el.matches && el.matches('input[type=range]');
+['pointerdown', 'touchstart'].forEach(t => document.addEventListener(t, e => { if (istRegler(e.target)) zieht = true; }, {capture: true, passive: true}));
+['pointerup', 'touchend', 'touchcancel'].forEach(t => document.addEventListener(t, () => { if (zieht) setTimeout(() => { zieht = false; if (spaeter) { spaeter = false; zeichnen(); } }, 400); }, true));
+function uhr() { zuletzt = new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}); }
+function handleMessage(data) {
+  let neu; try { neu = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { return; }
+  Object.assign(V, neu); uhr();
+  const f = document.activeElement;
+  if (zieht || (f && (f.tagName === 'SELECT' || f.id === 'q' || (f.tagName === 'INPUT' && f.type !== 'checkbox' && f.type !== 'range')))) { spaeter = true; return; }
+  zeichnen();
+}
+document.addEventListener('focusout', () => { if (spaeter && !zieht) { spaeter = false; setTimeout(zeichnen, 0); } });
+// Wechselt die Kachel zwischen klein und gross (z. B. Vollbild auf/zu), beginnt sie wieder bei Karte bzw. Uebersicht – wie die Lichtsteuerung
+let warKlein = klein();
+window.addEventListener('resize', () => { if (klein() !== warKlein) { warKlein = klein(); ansicht = null; suche = ''; } zeichnen(); });
+uhr();
+zeichnen();
+</script>
+</body>
+</html>

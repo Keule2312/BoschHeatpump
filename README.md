@@ -1,0 +1,78 @@
+# BoschHeatpump
+
+IP-Symcon-Modul für Bosch/Buderus-Wärmepumpen (z. B. CS5800i/CS6800i, WLW176i/186i), angebunden über [EMS-ESP](https://emsesp.org) per MQTT.
+
+### Inhaltsverzeichnis
+
+1. [Funktionsumfang](#1-funktionsumfang)
+2. [Voraussetzungen](#2-voraussetzungen)
+3. [Software-Installation](#3-software-installation)
+4. [Einrichten in EMS-ESP und IP-Symcon](#4-einrichten-in-ems-esp-und-ip-symcon)
+5. [Statusvariablen und Profile](#5-statusvariablen-und-profile)
+6. [Visualisierung](#6-visualisierung)
+7. [PHP-Befehlsreferenz](#7-php-befehlsreferenz)
+
+### 1. Funktionsumfang
+
+* Liest Wärmepumpe (`boiler_data`) und Thermostat (`thermostat_data`, Heizkreis 1, Warmwasser) von EMS-ESP.
+* Versteht verschachtelte Daten und Einzel-Topics (`thermostat_data_hc1`, `…_dhw`), Auswahlwerte als Index oder Text.
+* Schaltbare Werte werden über EMS-ESP-Befehle zurückgeschrieben.
+* Berechnet optional den COP aus den Energiezählern.
+* Eigene Kachel für die Visualisierung mit Anlagengrafik (drei Designs wählbar).
+
+### 2. Voraussetzungen
+
+* IP-Symcon ab Version 8.2
+* EMS-ESP ab Version 3.7 (ältere Versionen teilweise über Ausweichnamen)
+* MQTT-Server-Instanz in IP-Symcon (oder MQTT-Client an einem vorhandenen Broker)
+
+### 3. Software-Installation
+
+* Im Objektbaum unter Kern Instanzen → Modules das Module Control öffnen.
+* Über „+“ die URL dieses Repositorys hinzufügen.
+
+### 4. Einrichten in EMS-ESP und IP-Symcon
+
+__EMS-ESP__ (Einstellungen → MQTT):
+
+Einstellung | Wert
+----------- | ----
+Broker | IP von IP-Symcon, Port 1883
+Base | `ems-esp` (muss zum Topic-Präfix im Modul passen)
+Formatting | Nested oder As individual topics
+MQTT Discovery | aus
+Publish Intervals | 0 (bei Änderung) oder z. B. 10 s
+
+__IP-Symcon__: Unter „Instanz hinzufügen“ nach „BoschHeatpump“ suchen. Die Instanz verbindet sich mit dem MQTT-Server.
+
+__Konfigurationsseite__:
+
+Name | Beschreibung
+---- | ------------
+MQTT-Topic-Präfix | Base aus EMS-ESP, Standard `ems-esp`
+Wärmepumpe / Thermostat | Welche Geräte gelesen werden
+COP berechnen | COP aus Wärme- und Stromzählern
+Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
+Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
+
+### 5. Statusvariablen und Profile
+
+Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermostat). Profile beginnen mit `BHP.`.
+
+### 6. Visualisierung
+
+Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz und Hinweise.
+
+### 7. PHP-Befehlsreferenz
+
+Befehl | Beschreibung
+------ | ------------
+`BHP_RequestUpdate(int $InstanzID)` | EMS-ESP sendet alle Werte neu
+`BHP_SetHK1Mode(int $InstanzID, int $Mode)` | Betriebsart Heizkreis 1
+`BHP_SetHPMode(int $InstanzID, int $Mode)` | WP-Modus Heizkreis 1
+`BHP_SetDHWMode(int $InstanzID, int $Mode)` | Warmwasser-Betriebsart
+`BHP_SetSilentMode(int $InstanzID, int $Mode)` | Silentmodus
+`BHP_SetFlowTemp(int $InstanzID, float $Temperatur)` | Vorlauf-Sollwert
+`BHP_SetDHWTemp(int $InstanzID, float $Temperatur)` | Warmwasser-Sollwert
+`BHP_SetAbsent(int $InstanzID, bool $Wert)` | Abwesend
+`BHP_DHWOneTimeCharge(int $InstanzID)` | Warmwasser einmal laden

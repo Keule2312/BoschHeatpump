@@ -1,0 +1,772 @@
+<?php
+
+declare(strict_types=1);
+
+// CLASS BoschHeatpump
+class BoschHeatpump extends IPSModuleStrict
+{
+    // =========================================================================
+    // Boiler Entitaeten: Ident => [Name, Typ, Profil, Schreibbar, EMS-Key, Kategorie]
+    // =========================================================================
+    const BOILER_ENTITIES = [
+        'B_HeizenAbschalten'        => ['Heizen abschalten',                   VARIABLETYPE_BOOLEAN, '~Switch',           true,  'heatingoff',          'Status'],
+        'B_HeizenAktiv'             => ['Heizen aktiv',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'heatingactive',       'Status'],
+        'B_WarmwasserAktiv'         => ['Warmwasser aktiv',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'tapwateractive',      'Status'],
+        'B_HeizbetriebAktiviert'    => ['Heizbetrieb aktiviert',               VARIABLETYPE_BOOLEAN, '~Switch',           true,  'heatingactivated',    'Status'],
+        'B_Notbetrieb'              => ['Notbetrieb',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'emergencyops|emergencyop',         'Status'],
+        'B_Heizungspumpe'           => ['Heizungspumpe',                        VARIABLETYPE_BOOLEAN, '~Switch',           false, 'heatingpump',         'Status'],
+        'B_KompressorAktiv'         => ['WP Kompressor aktiv',                  VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpcompon',            'Status'],
+        'B_KompressorAktivitaet'    => ['Kompressoraktivitaet',                 VARIABLETYPE_STRING,  '',                  false, 'hpactivity',          'Status'],
+        'B_VierWegeVentil'          => ['4-Wege-Ventil VR4',                   VARIABLETYPE_STRING,  '',                  false, 'hp4way|hpvr4',               'Status'],
+        'B_Zusatzheizerstatus'      => ['Zusatzheizerstatus',                   VARIABLETYPE_STRING,  '',                  false, 'auxheaterstatus|auxstatus',           'Status'],
+        'B_Zusatzheizer'            => ['Zusatzheizer',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'auxheater',           'Status'],
+        'B_MischventilZusatz'       => ['Mischventil Zusatzheizer',             VARIABLETYPE_INTEGER, '',                  false, 'auxheatmix|auxmixervalve',       'Status'],
+        'B_ModulationHeizpumpe'     => ['Modulation Heizungspumpe',             VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'heatingpumpmod|pumpmod',             'Status'],
+        'B_Aussentemperatur'        => ['Aussentemperatur',                     VARIABLETYPE_FLOAT,   '~Temperature',      false, 'outdoortemp',         'Temperaturen'],
+        'B_VorlaufAktuell'          => ['Aktuelle Vorlauftemperatur',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'curflowtemp',         'Temperaturen'],
+        'B_Ruecklauftemperatur'     => ['Ruecklauftemperatur',                  VARIABLETYPE_FLOAT,   '~Temperature',      false, 'rettemp',             'Temperaturen'],
+        'B_HydrWeiche'              => ['Hydr Weiche',                          VARIABLETYPE_FLOAT,   '~Temperature',      false, 'switchtemp|mixertemp',           'Temperaturen'],
+        'B_VorlaufGewaehlt'         => ['Gewaehlte Vorlauftemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      true,  'selflowtemp',         'Temperaturen'],
+        'B_Heiztemperatur'          => ['Heiztemperatur Sollwert',              VARIABLETYPE_FLOAT,   '~Temperature',      true,  'heatingtemp|heattemp',            'Temperaturen'],
+        'B_Notfalltemperatur'       => ['Notfalltemperatur',                    VARIABLETYPE_FLOAT,   '~Temperature',      true,  'emergencytemp',       'Temperaturen'],
+        'B_Systemdruck'             => ['Systemdruck',                          VARIABLETYPE_FLOAT,   'BHP.Bar',           false, 'syspress|syspressure',         'Temperaturen'],
+        'B_TC0'                     => ['Kaeltemittelruecklauf TC0',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc0|tc0',                 'Kaeltekreis'],
+        'B_TC1'                     => ['Kaeltemittelvorlauf TC1',              VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc1|tc1',                 'Kaeltekreis'],
+        'B_TC3'                     => ['Kondensatortemperatur TC3',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc3|tc3',                 'Kaeltekreis'],
+        'B_TR1'                     => ['Kompressortemperatur TR1',             VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr1|tr1',                 'Kaeltekreis'],
+        'B_TR3'                     => ['Kaeltemittel fluessig TR3',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr3|tr3',                 'Kaeltekreis'],
+        'B_TR4'                     => ['Verdampfereingang TR4',                VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr4|tr4',                 'Kaeltekreis'],
+        'B_TR5'                     => ['Kompressoreingang TR5',                VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr5|tr5',                 'Kaeltekreis'],
+        'B_TR6'                     => ['Kompressorausgang TR6',                VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr6|tr6',                 'Kaeltekreis'],
+        'B_TR7'                     => ['Kaeltemittel gasfoemig TR7',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr7|tr7',                 'Kaeltekreis'],
+        'B_TL2'                     => ['Aussenlufteintritt TL2',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptl2|tl2',                 'Kaeltekreis'],
+        'B_PL1'                     => ['Niederdrucktemperatur PL1',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hppl1|pl1',                 'Kaeltekreis'],
+        'B_PH1'                     => ['Hochdrucktemperatur PH1',              VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpph1|ph1',                 'Kaeltekreis'],
+        'B_TA4'                     => ['Kondensatorwanne TA4',                 VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpta4|ta4',                 'Kaeltekreis'],
+        'B_SoleIn'                  => ['Sole in Verdampfer',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpbrinein|hpsourcein',          'Kaeltekreis'],
+        'B_SoleAus'                 => ['Sole aus Kondensator',                 VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpbrineout|hpsourceout',         'Kaeltekreis'],
+        'B_Kompressordrehzahl'      => ['Kompressordrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.RPM',           false, 'hpcompspd',           'Kompressor'],
+        'B_Kompressorleistung'      => ['Kompressorleistung',                   VARIABLETYPE_FLOAT,   'BHP.kW',            false, 'hppower',             'Kompressor'],
+        'B_AktKompressorleistung'   => ['Akt Kompressorleistung',               VARIABLETYPE_INTEGER, 'BHP.Watt',          false, 'hpcurrpower|hpcomppower',         'Kompressor'],
+        'B_KompressorStarts'        => ['Gesamtkompressorstarts',               VARIABLETYPE_INTEGER, '',                  false, 'hpstarts',            'Kompressor'],
+        'B_Solepumpendrehzahl'      => ['Solepumpendrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpbrinepumpspd|hpsourcepumpspd',     'Kompressor'],
+        'B_Zirkpumpendrehzahl'      => ['Zirkulationspumpendrehzahl',           VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpcircspd|circpumpspd',         'Kompressor'],
+        'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
+        'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
+        'B_Durchfluss0'             => ['Durchfluss PC0',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc0flow|pc0flowrate',         'Kompressor'],
+        'B_Durchfluss1'             => ['Durchfluss PC1',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc1flow|pc1flowrate',         'Kompressor'],
+        'B_AnlageGesamtlaufzeit'    => ['Anlagengesamtlaufzeit',                VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'ubauptime',           'Betriebszeiten'],
+        'B_WPGesamtbetriebszeit'    => ['Gesamtbetriebszeit WP',               VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimetotal|hptotalcomptime',     'Betriebszeiten'],
+        'B_BetriebszeitHeizen'      => ['Betriebszeit Heizen',                  VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'hpheattime',          'Betriebszeiten'],
+        'B_BetriebszeitKompHeizen'  => ['Betriebszeit Kompressor Heizen',       VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecompheating|hpcompheattime',      'Betriebszeiten'],
+        'B_BetriebszeitKompKuehlen' => ['Betriebszeit Kompressor Kuehlen',      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecompcooling|hpcompcooltime',      'Betriebszeiten'],
+        'B_BetriebszeitKompWWK'     => ['WWK Betriebszeit Kompressor',          VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'dhw.uptimecomp|hpdhwtime',           'Betriebszeiten'],
+        'B_HeizbetriebStarts'       => ['Heizungsregelungstarts',               VARIABLETYPE_INTEGER, '',                  false, 'heatingstarts|hpheatstarts',        'Betriebszeiten'],
+        'B_KuehlbetriebStarts'      => ['Kuehlregelungstarts',                  VARIABLETYPE_INTEGER, '',                  false, 'coolingstarts|hpcoolstarts',        'Betriebszeiten'],
+        'B_WWKStartsWP'             => ['WWK Anzahl Starts WP',                 VARIABLETYPE_INTEGER, '',                  false, 'dhw.startshp|hpdhwstarts',         'Betriebszeiten'],
+        'B_BrennerStarts'           => ['Brennerstarts',                        VARIABLETYPE_INTEGER, '',                  false, 'burnStarts',          'Betriebszeiten'],
+        'B_BrennerLaufzeit'         => ['Brennerlaufzeit',                      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'burnWorkMin',         'Betriebszeiten'],
+        'B_HeizlaufzeitMin'         => ['Heizlaufzeit',                         VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'heatWorkMin',         'Betriebszeiten'],
+        'B_GesamtEnergie'           => ['Gesamtenergie Waerme',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgtotal',            'EnergieAbgabe'],
+        'B_WWKEnergie'              => ['WWK Energie Waerme',                   VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.nrg|nrgww',               'EnergieAbgabe'],
+        'B_HeizenEnergie'           => ['Energie Heizen',                       VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgheat',             'EnergieAbgabe'],
+        'B_KuehlenEnergie'          => ['Energie Kuehlen',                      VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgcool',             'EnergieAbgabe'],
+        'B_GesamtVerbrauch'         => ['Gesamtverbrauch Strom',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconstotal|nrgconsumtotal',      'EnergieVerbrauch'],
+        'B_VerbrauchKompressor'     => ['Verbrauch Kompressor',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscomptotal|nrgconsumcomp',       'EnergieVerbrauch'],
+        'B_VerbrauchEHeizer'        => ['Verbrauch E-Heizstab',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'auxelecheatnrgconsheating|nrgconsumeheat',      'EnergieVerbrauch'],
+        'B_VerbrauchKompHeizen'     => ['Verbrauch Kompressor Heizen',          VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscompheating|nrgconsumheat',       'EnergieVerbrauch'],
+        'B_VerbrauchKompKuehlen'    => ['Verbrauch Kompressor Kuehlen',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscompcooling|nrgconsumcool',       'EnergieVerbrauch'],
+        'B_VerbrauchKompWWK'        => ['WWK Verbrauch Kompressor',             VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.nrgconscomp|nrgconsumwwcomp',     'EnergieVerbrauch'],
+        'B_VerbrauchEHeizerGesamt'  => ['Verbrauch E-Heizstab gesamt',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'auxelecheatnrgconstotal|nrgconsumeheattotal', 'EnergieVerbrauch'],
+        'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
+        'B_COP'                     => ['COP berechnet',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
+        'B_WWKInternTemp'           => ['WWK interne Temperatur',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp|wwcurtmp',            'Warmwasser'],
+        'B_WWKExternTemp'           => ['WWK externe Temperatur TW1',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp2|wwcurtmp2',           'Warmwasser'],
+        'B_WWKSolltemperatur'       => ['WWK Solltemperatur',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.settemp|wwsettmp',            'Warmwasser'],
+        'B_WWKGewaehltTemp'         => ['WWK gewaehlte Temperatur',             VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.seltemp|wwseltemp',           'Warmwasser'],
+        'B_WWKUntereTemp'           => ['WWK untere Temperatur',                VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.seltemplow|wwseltemplower',      'Warmwasser'],
+        'B_WWKECOPlusTemp'          => ['WWK ECO Plus Temperatur',              VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.tempecoplus|wwselecotemp',        'Warmwasser'],
+        'B_WWKEinmalladungTemp'     => ['WWK Einmalladungstemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.seltempsingle|wwoncetmp',           'Warmwasser'],
+        'B_WWKDesinfektionTemp'     => ['WWK Desinfektionstemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.disinfectiontemp|wwdisinfecttemp',     'Warmwasser'],
+        'B_WWKDurchfluss'           => ['WWK aktueller Durchfluss',             VARIABLETYPE_FLOAT,   'BHP.lmin',          false, 'dhw.curflow|wwflow',              'Warmwasser'],
+        'B_WWKAktiviert'            => ['WWK aktiviert',                        VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.activated|wwactivated',         'Warmwasser'],
+        'B_WWKEinmalladung'         => ['WWK Einmalladung',                     VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.onetime|wwonetime',           'Warmwasser'],
+        'B_WWKDesinfizieren'        => ['WWK Desinfizieren',                    VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.disinfecting|wwdisinfecting',      'Warmwasser'],
+        'B_WWKLaden'                => ['WWK Laden',                            VARIABLETYPE_BOOLEAN, '~Switch',           false, 'dhw.charging|wwcharging',          'Warmwasser'],
+        'B_WWKNachladen'            => ['WWK Nachladen',                        VARIABLETYPE_BOOLEAN, '~Switch',           false, 'dhw.recharging|wwrecharge',          'Warmwasser'],
+        'B_WWKTempOK'               => ['WWK Temperatur ok',                    VARIABLETYPE_BOOLEAN, '~Switch',           false, 'dhw.tempok|wwtempok',            'Warmwasser'],
+        'B_WWKDreiWegeAktiv'        => ['WWK 3-Wege-Ventil aktiv',              VARIABLETYPE_BOOLEAN, '~Switch',           false, 'dhw.3wayvalve|ww3wayvalve',         'Warmwasser'],
+        'B_WWKAnzahlStarts'         => ['WWK Anzahl Starts',                    VARIABLETYPE_INTEGER, '',                  false, 'dhw.starts|wwstarts',            'Warmwasser'],
+        'B_WWKAktiveZeit'           => ['WWK aktive Zeit',                      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'dhw.workm|wwworkm',             'Warmwasser'],
+        'B_WWKZirkPumpe'            => ['WWK Zirkulationspumpe',                VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.circpump|wwcircpump',          'Warmwasser'],
+        'B_WWKZirkAktiv'            => ['WWK Zirkulation aktiv',                VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.circ|wwcirc',              'Warmwasser'],
+        'B_WWKZirkModus'            => ['WWK Zirkulationspumpenmodus',          VARIABLETYPE_INTEGER, 'BHP.CircMode',      true,  'dhw.circmode|wwcircmode',          'Warmwasser'],
+        'B_WWKWechselbetrieb'       => ['WWK Wechselbetrieb',                   VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.alternatingop|wwaltop',             'Warmwasser'],
+        'B_WWKHeizVorWW'            => ['WWK Heizen vor WW',                   VARIABLETYPE_INTEGER, 'BHP.Minutes',       true,  'dhw.altopprioheat|wwaltopprioheat',     'Warmwasser'],
+        'B_WWKVorHeizen'            => ['WWK vor Heizen',                       VARIABLETYPE_INTEGER, 'BHP.Minutes',       true,  'dhw.altopprio|wwaltoppriodhw',      'Warmwasser'],
+        'B_WWKKomfortModus'         => ['WWK Komfort Modus',                    VARIABLETYPE_INTEGER, 'BHP.WWKComfort',    true,  'dhw.comfort|wwcomfort',           'Warmwasser'],
+        'B_WWKAubheizVorlauf'       => ['WWK Anhebung Vorlauftemperatur',       VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.flowtempoffset|wwflowtempboost',     'Warmwasser'],
+        'B_WWKEcoPlusAus'           => ['WWK ECO Plus Ausschalttemp',           VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.ecooff|wwecoofftemp',        'Warmwasser'],
+        'B_WWKKomfortDiff'          => ['WWK Komfort Differenztemp',            VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'dhw.comfdiff|wwcomfortdiff',       'Warmwasser'],
+        'B_WWKEcoDiff'              => ['WWK ECO Differenztemp',                VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'dhw.ecodiff|wwecodiff',           'Warmwasser'],
+        'B_WWKEcoPlusDiff'          => ['WWK ECO Plus Differenztemp',           VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'dhw.ecoplusdiff|wwecoecodiff',        'Warmwasser'],
+        'B_WWKKomfortStopp'         => ['WWK Komfort Stopptemp',                VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.comfstop|wwcomfortstoptemp',   'Warmwasser'],
+        'B_WWKEcoStopp'             => ['WWK ECO Stopptemp',                    VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.ecostop|wwecostoptemp',       'Warmwasser'],
+        'B_WWKEcoPlusStopp'         => ['WWK ECO Plus Stopptemp',               VARIABLETYPE_FLOAT,   '~Temperature',      true,  'dhw.ecoplusstop|wwecoecostoptemp',    'Warmwasser'],
+        'B_WWKEinschaltDiff'        => ['WWK Einschalttemperaturdifferenz',     VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'dhw.deltap1|wwdeltap1',           'Warmwasser'],
+        'B_WWKAusschaltDiff'        => ['WWK Ausschalttemperaturdifferenz',     VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'dhw.deltap2|wwdeltap2',           'Warmwasser'],
+        'B_WWKHeizstabLimit'        => ['WWK Heizstab Limit fuer WW',          VARIABLETYPE_INTEGER, 'BHP.HeaterPower',   true,  'dhw.maxpower|wwmaxpower',          'Warmwasser'],
+        'B_NurZusatzheizer'         => ['Nur Zusatzheizer',                     VARIABLETYPE_BOOLEAN, '~Switch',           true,  'auxheateronly',       'Zusatzheizer'],
+        'B_ZusatzheiterDeaktiv'     => ['Zusatzheizer deaktivieren',            VARIABLETYPE_BOOLEAN, '~Switch',           true,  'auxheateroff',        'Zusatzheizer'],
+        'B_ZusatzVerzoegert'        => ['Zusatzheizer verzoegert',              VARIABLETYPE_INTEGER, 'BHP.Kmin',          true,  'auxheaterdelay|auxdelaytime',        'Zusatzheizer'],
+        'B_ZusatzMaxGrenze'         => ['Zusatzheizer max Grenze',              VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'auxmaxlimit|auxlimit',            'Zusatzheizer'],
+        'B_ZusatzGrenzeStart'       => ['Zusatzheizer Grenze Start',            VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'auxlimitstart',       'Zusatzheizer'],
+        'B_ZusatzheizungsModus'     => ['Zusatzheizungsmodus',                  VARIABLETYPE_INTEGER, 'BHP.AuxMode',       true,  'auxheatrmode|auxmode',             'Zusatzheizer'],
+        'B_HeizstabKompressor'      => ['Heizstab Limit mit Kompressor',        VARIABLETYPE_INTEGER, 'BHP.HeaterPower',   true,  'maxheatheat|heatlimitpower2',     'Zusatzheizer'],
+        'B_HeizstabLeistung'        => ['Heizstab Limit Leistung',              VARIABLETYPE_INTEGER, 'BHP.HeaterPower',   true,  'maxheatcomp|heatlimitpower',      'Zusatzheizer'],
+        'B_HeizstabParallel'        => ['Heizstab Parallelbetrieb',             VARIABLETYPE_FLOAT,   '~Temperature',      true,  'tempparmode|auxparallelmode',     'Zusatzheizer'],
+        'B_ElHeizerStufe1'          => ['El Heizer Stufe 1',                    VARIABLETYPE_BOOLEAN, '~Switch',           true,  'elHeatStep1',         'Zusatzheizer'],
+        'B_ElHeizerStufe2'          => ['El Heizer Stufe 2',                    VARIABLETYPE_BOOLEAN, '~Switch',           true,  'elHeatStep2',         'Zusatzheizer'],
+        'B_ElHeizerStufe3'          => ['El Heizer Stufe 3',                    VARIABLETYPE_BOOLEAN, '~Switch',           true,  'elHeatStep3',         'Zusatzheizer'],
+        'B_Silentmodus'             => ['Silentmodus',                          VARIABLETYPE_INTEGER, 'BHP.SilentMode',    true,  'silentmode',          'WPSteuerung'],
+        'B_SilentMinAussen'         => ['Minimale Aussentemp Silentmodus',     VARIABLETYPE_FLOAT,   '~Temperature',      true,  'mintempsilent|silentmodeminext',    'WPSteuerung'],
+        'B_PrimaererWPModus'        => ['Primaerer WP Modus',                  VARIABLETYPE_INTEGER, 'BHP.PrimaryMode',   true,  'hpMode',              'WPSteuerung'],
+        'B_KuehlenNurPV'            => ['Kuehlen nur mit PV',                  VARIABLETYPE_BOOLEAN, '~Switch',           true,  'pvCooling',           'WPSteuerung'],
+        'B_TempDiffHeizen'          => ['Tempdiff TC3 TC0 Heizen',             VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'tempdiffheat|hptcdiffheat',        'WPSteuerung'],
+        'B_TempDiffKuehlen'         => ['Tempdiff TC3 TC0 Kuehlen',            VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'tempdiffcool|hptcdiffcool',        'WPSteuerung'],
+        'B_VentilKuehlen'           => ['Ventil Pumpe fuer Kuehlen',           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'vpcooling|coolvalve',           'WPSteuerung'],
+        'B_Heizband'                => ['Heizband',                             VARIABLETYPE_BOOLEAN, '~Switch',           true,  'heatCable',           'WPSteuerung'],
+        'B_VC0Ventil'               => ['VC0 Ventil',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'vc0Valve',            'WPSteuerung'],
+        'B_Hauptpumpe'              => ['Hauptpumpe',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'primepump|mainpump',            'WPSteuerung'],
+        'B_ModulationHauptpumpe'    => ['Modulation Hauptpumpe',                VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'primepumpmod|mainpumpmod',         'WPSteuerung'],
+        'B_DreiWegeVentil'          => ['3 Wege Ventil',                        VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hp3way|3wayvalve',           'WPSteuerung'],
+        'B_ManuelleEnteisung'       => ['Manuelle Enteisung',                   VARIABLETYPE_BOOLEAN, '~Switch',           true,  'manDefrost',          'WPSteuerung'],
+        'B_MaxKesselpumpe'          => ['Maximale Kesselpumpenleistung',        VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'pumpmodmax|pumpmaxpower',        'WPSteuerung'],
+        'B_MinKesselpumpe'          => ['Minimale Kesselpumpenleistung',        VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'pumpmodmin|pumpminpower',        'WPSteuerung'],
+        'B_KesselpumpeCharakt'      => ['Charakteristik Kesselpumpe',           VARIABLETYPE_STRING,  '',                  true,  'pumpcharacter|pumpcharact',         'WPSteuerung'],
+        'B_MaxBrennerLeistung'      => ['Max Brennerleistung',                  VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'burnMaxPower',        'WPSteuerung'],
+        'B_AktuelleBrennerLeist'    => ['Aktuelle Brennerleistung',             VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'curBurnPow',          'WPSteuerung'],
+        'B_KondensatwanneHeizung'   => ['Heizung Kondensatwanne EA0',           VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpea0|heatdrainpan|condensdrainheater',  'WPSteuerung'],
+        'B_StatusEingang1'          => ['Status Eingang 1',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpin1|in1',                 'Eingaenge'],
+        'B_EinstellungEingang1'     => ['Einstellung Eingang 1',                VARIABLETYPE_STRING,  '',                  true,  'hpin1opt|in1set',              'Eingaenge'],
+        'B_StatusEingang2'          => ['Status Eingang 2',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpin2|in2',                 'Eingaenge'],
+        'B_EinstellungEingang2'     => ['Einstellung Eingang 2',                VARIABLETYPE_STRING,  '',                  true,  'hpin2opt|in2set',              'Eingaenge'],
+        'B_StatusEingang3'          => ['Status Eingang 3',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpin3|in3',                 'Eingaenge'],
+        'B_EinstellungEingang3'     => ['Einstellung Eingang 3',                VARIABLETYPE_STRING,  '',                  true,  'hpin3opt|in3set',              'Eingaenge'],
+        'B_StatusEingang4'          => ['Status Eingang 4',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpin4|in4',                 'Eingaenge'],
+        'B_EinstellungEingang4'     => ['Einstellung Eingang 4',                VARIABLETYPE_STRING,  '',                  true,  'hpin4opt|in4set',              'Eingaenge'],
+    ];
+
+    // =========================================================================
+    // Thermostat Entitaeten
+    // =========================================================================
+    const THERMOSTAT_ENTITIES = [
+        'T_DatumZeit'               => ['Datum Zeit',                           VARIABLETYPE_STRING,  '',                  true,  'datetime',            'System'],
+        'T_KorrekturInternTemp'     => ['Korrektur interne Temperatur',         VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'intoffset|inttempcal',          'System'],
+        'T_Estrichtrocknung'        => ['Estrichtrocknung',                     VARIABLETYPE_STRING,  '',                  false, 'floordry|screeddrying',        'System'],
+        'T_EstrichtrocknungTemp'    => ['Estrichtrocknungstemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      false, 'floordrytemp|screedtemp',          'System'],
+        'T_Gebaeudetyp'             => ['Gebaeudetyp',                          VARIABLETYPE_INTEGER, 'BHP.Gebaeudetyp',   true,  'building',            'System'],
+        'T_MinAussentemperatur'     => ['Min Aussentemperatur',                 VARIABLETYPE_FLOAT,   '~Temperature',      true,  'minexttemp',          'System'],
+        'T_DaempfungAussen'         => ['Daempfung Aussentemperatur',           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'damping',             'System'],
+        'T_Solar'                   => ['Solar',                                VARIABLETYPE_BOOLEAN, '~Switch',           true,  'solar',               'System'],
+        'T_EnergieKostenVerh'       => ['Energie Kostenverhaeltnis',            VARIABLETYPE_INTEGER, '',                  true,  'hp2000Cost',          'System'],
+        'T_Abwesend'                => ['Abwesend',                             VARIABLETYPE_BOOLEAN, '~Switch',           true,  'absent',              'System'],
+        'T_GedaempfteAussen'        => ['Gedaempfte Aussentemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dampedoutdoortemp',   'System'],
+        'T_WWAnhebungPV'            => ['WW Anhebung mit PV',                   VARIABLETYPE_BOOLEAN, '~Switch',           true,  'pvenabledhw|wwactivateheat',      'PVIntegration'],
+        'T_AnhebungHeizenPV'        => ['Anhebung Heizen mit PV',               VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'pvraiseheat|heatpvraise',         'PVIntegration'],
+        'T_AbsenkungKuehlenPV'      => ['Absenkung Kuehlen mit PV',             VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'pvlowercool|coolpvlower',         'PVIntegration'],
+        'T_HK1Betriebsart'          => ['HK1 Betriebsart',                      VARIABLETYPE_INTEGER, 'BHP.OperatingMode', true,  'hc1.mode|hc1mode',             'HK1Grundeinstellungen'],
+        'T_HK1WPModus'              => ['HK1 WP Modus',                         VARIABLETYPE_INTEGER, 'BHP.HPMode',        true,  'hc1.hpmode|hc1hpmode',           'HK1Grundeinstellungen'],
+        'T_HK1Modustyp'             => ['HK1 Modustyp',                         VARIABLETYPE_STRING,  '',                  false, 'hc1.modetype|hc1modetype',         'HK1Grundeinstellungen'],
+        'T_HK1Steuermodus'          => ['HK1 Steuermodus',                      VARIABLETYPE_INTEGER, 'BHP.Steuermodus',   true,  'hc1.controlmode|hc1controlmode',      'HK1Grundeinstellungen'],
+        'T_HK1Programm'             => ['HK1 Programm',                         VARIABLETYPE_INTEGER, 'BHP.Programm',      true,  'hc1.program|hc1prog',             'HK1Grundeinstellungen'],
+        'T_HK1Heizungstyp'          => ['HK1 Heizungstyp',                      VARIABLETYPE_INTEGER, 'BHP.Heizungstyp',   true,  'hc1.heatingtype|hc1htype',            'HK1Grundeinstellungen'],
+        'T_HK1Fernsteuerung'        => ['HK1 Fernsteuerung',                    VARIABLETYPE_STRING,  '',                  true,  'hc1.control|hc1remotecontrol',    'HK1Grundeinstellungen'],
+        'T_HK1Urlaubsmodus'         => ['HK1 Urlaubsmodus',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hc1.vacationmode|hc1vacation',         'HK1Grundeinstellungen'],
+        'T_HK1GewaehltRaumTemp'     => ['HK1 gewaehlte Raumtemperatur',         VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.seltemp|hc1seltemp',          'HK1Temperaturen'],
+        'T_HK1EcoTemp'              => ['HK1 eco Temperatur',                   VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.ecotemp|hc1ecotemp',          'HK1Temperaturen'],
+        'T_HK1ManuelleTemp'         => ['HK1 manuelle Temperatur',              VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.manualtemp|hc1manualtemp',       'HK1Temperaturen'],
+        'T_HK1Komforttemperatur'    => ['HK1 Komforttemperatur',                VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.comforttemp|hc1comforttemp',      'HK1Temperaturen'],
+        'T_HK1Sommertemperatur'     => ['HK1 Sommertemperatur',                 VARIABLETYPE_FLOAT,   '~Temperature',      true,  'summertemp|hc1.summertemp|hc1summertemp',       'HK1Temperaturen'],
+        'T_HK1Auslegungstemperatur' => ['HK1 Auslegungstemperatur',             VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.designtemp|hc1designtemp',       'HK1Temperaturen'],
+        'T_HK1Temperaturanhebung'   => ['HK1 Temperaturanhebung',               VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'hc1.offsettemp|hc1tempadjust',       'HK1Temperaturen'],
+        'T_HK1MinVorlauf'           => ['HK1 min Vorlauftemperatur',            VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.minflowtemp|hc1minflowtemp',      'HK1Temperaturen'],
+        'T_HK1MaxVorlauf'           => ['HK1 max Vorlauftemperatur',            VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.maxflowtemp|hc1maxflowtemp',      'HK1Temperaturen'],
+        'T_HK1BerechneteVorlauf'    => ['HK1 berechnete Vorlauftemperatur',     VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hc1.targetflowtemp|hc1calcflowtemp',     'HK1Temperaturen'],
+        'T_HK1TempSollAuto'         => ['HK1 Solltemperatur Automodus',         VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.tempautotemp|hc1tempauto',         'HK1Temperaturen'],
+        'T_HK1Kuehltemperatur'      => ['HK1 Kuehltemperatur',                  VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.cooltemp|hc1cooltemp',         'HK1Temperaturen'],
+        'T_HK1WPMinVorlauf'         => ['HK1 WP minimale Vorlauftemperatur',    VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.hpminflowtemp|hc1hpminflowtemp',    'HK1Temperaturen'],
+        'T_HK1Taupunktdiff'         => ['HK1 Taupunktdifferenz',                VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'hc1.dewoffset|hc1dewpoint',         'HK1Temperaturen'],
+        'T_HK1Raumtempdiff'         => ['HK1 Raumtemperaturdifferenz',          VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'hc1.roomtempdiff|hc1roomtempdiff',     'HK1Temperaturen'],
+        'T_HK1Solareinfluss'        => ['HK1 Solareinfluss',                    VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'hc1.solarinfl|hc1solarinfl',        'HK1Temperaturen'],
+        'T_HK1AktSolareinfluss'     => ['HK1 akt Solareinfluss',               VARIABLETYPE_FLOAT,   'BHP.TempDiff',      false, 'hc1.currsolarinfl|hc1actualsolarinfl',  'HK1Temperaturen'],
+        'T_HK1Raumeinfluss'         => ['HK1 Raumeinfluss',                     VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'hc1.roominfluence|hc1roominfluence',    'HK1Raumeinfluss'],
+        'T_HK1Raumeinflussfaktor'   => ['HK1 Raumeinflussfaktor',               VARIABLETYPE_INTEGER, '',                  true,  'hc1.roominflfactor|hc1roominfluencefact','HK1Raumeinfluss'],
+        'T_HK1AktRaumeinfluss'      => ['HK1 aktueller Raumeinfluss',           VARIABLETYPE_FLOAT,   'BHP.TempDiff',      false, 'hc1.curroominfl|hc1currroominfluence','HK1Raumeinfluss'],
+        'T_HK1RaumtempRemote'       => ['HK1 Raumtemperatur Remote',            VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.remotetemp|hc1remoteroomtemp',   'HK1Raumeinfluss'],
+        'T_HK1RaumfeuchteRemote'    => ['HK1 Raumfeuchte Remote',               VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'hc1.remotehum|hc1remotehumidity',   'HK1Raumeinfluss'],
+        'T_HK1SommerEinstellung'    => ['HK1 Einstellung Sommerbetrieb',        VARIABLETYPE_INTEGER, 'BHP.SommerModus',   true,  'hc1.summermode|hc1summermode',       'HK1SommerWinter'],
+        'T_HK1Sommerbetrieb'        => ['HK1 Sommerbetrieb',                    VARIABLETYPE_STRING,  '',                  false, 'hpoperatingmode|hc1.summersetmode|hc1summer',           'HK1SommerWinter'],
+        'T_HK1WPStatus'             => ['HK1 WP Betriebszustand',               VARIABLETYPE_STRING,  '',                  false, 'hc1.hpoperatingstate', 'HK1SommerWinter'],
+        'T_HK1Absenkmodus'          => ['HK1 Absenkmodus',                      VARIABLETYPE_INTEGER, 'BHP.Absenkmodus',   true,  'hc1.reducemode|hc1nightmode',        'HK1SommerWinter'],
+        'T_HK1DurchheizenUnter'     => ['HK1 Durchheizen unter',                VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.noreducetemp',      'HK1SommerWinter'],
+        'T_HK1AbsenkmUnter'         => ['HK1 Absenkmodus unter',                VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.reducetemp|hc1nighttemp',        'HK1SommerWinter'],
+        'T_HK1Absenkschwelle'       => ['HK1 Absenkschwelle',                   VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.redthreshold|hc1switchofftemp',    'HK1SommerWinter'],
+        'T_HK1FrostschutzmModus'    => ['HK1 Frostschutzmodus',                 VARIABLETYPE_INTEGER, 'BHP.Frostmodus',    true,  'hc1.nofrostmode|hc1frostmode',        'HK1SommerWinter'],
+        'T_HK1Frostschutztemp'      => ['HK1 Frostschutztemperatur',            VARIABLETYPE_FLOAT,   '~Temperature',      true,  'hc1.nofrosttemp|hc1frostprottemp',    'HK1SommerWinter'],
+        'T_HK1SchnellAufheizen'     => ['HK1 schnelles Aufheizen',              VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'hc1.fastheatup|hc1fastheatup',       'HK1Optimierung'],
+        'T_HK1Einschaltoptimierung' => ['HK1 Einschaltoptimierung',             VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hc1.switchonoptimization|hc1switchonoptim',    'HK1Optimierung'],
+        'T_HK1Boost'                => ['HK1 Boost',                            VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hc1.boost|hc1boost',            'HK1Optimierung'],
+        'T_HK1BoostDauer'           => ['HK1 Boost Dauer',                      VARIABLETYPE_INTEGER, 'BHP.HoursInt',      true,  'hc1.boosttime|hc1boosttime',        'HK1Optimierung'],
+        'T_HK1SchaltprogrammModus'  => ['HK1 Schaltprogrammmodus',              VARIABLETYPE_INTEGER, 'BHP.SchaltModus',   true,  'hc1.switchprogmode|hc1switchprogmode',   'HK1Optimierung'],
+        'T_HK1WWVorrang'            => ['HK1 WW Vorrang',                        VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hc1.dhwprio|hc1dhwprio',          'HK1Optimierung'],
+        'T_HK1WPKuehlen'            => ['HK1 WP Kuehlen',                       VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hc1.hpcooling|hc1hpcooling',        'HK1Optimierung'],
+        'T_HK1KuehlungAn'           => ['HK1 Kuehlung an',                      VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hc1.coolingon|hc1cooling',          'HK1Optimierung'],
+        'T_WWKBetriebsart'          => ['WWK Betriebsart',                      VARIABLETYPE_INTEGER, 'BHP.DHWMode',       true,  'dhw.mode|wwmode',              'WWKThermostat'],
+        'T_WWKZirkModus'            => ['WWK Zirkulationspumpenmodus',          VARIABLETYPE_INTEGER, 'BHP.CircModeTH',    true,  'dhw.circmode|wwcircmode',          'WWKThermostat'],
+        'T_WWKLadedauer'            => ['WWK Ladedauer',                        VARIABLETYPE_INTEGER, 'BHP.Minutes',       true,  'dhw.chargeduration|wwtankcapacity',      'WWKThermostat'],
+        'T_WWKLaden'                => ['WWK Laden',                            VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.charge|wwload',              'WWKThermostat'],
+        'T_WWKExtra'                => ['WWK Extra',                            VARIABLETYPE_BOOLEAN, '~Switch',           false, 'dhw.extra|wwextra',             'WWKThermostat'],
+        'T_WWKDesinfizieren'        => ['WWK Desinfizieren',                    VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.disinfecting|wwdisinfecting',      'WWKThermostat'],
+        'T_WWKDesinfektionstag'     => ['WWK Desinfektionstag',                  VARIABLETYPE_INTEGER, 'BHP.Wochentag',     true,  'dhw.disinfectday|wwdisinfectday',      'WWKThermostat'],
+        'T_WWKDesinfektionszeit'    => ['WWK Desinfektionszeit',                VARIABLETYPE_INTEGER, 'BHP.Minutes',       true,  'dhw.disinfecttime|wwdisinfecttime',     'WWKThermostat'],
+        'T_WWKTaeglHeizen'          => ['WWK taeglich Heizen',                  VARIABLETYPE_BOOLEAN, '~Switch',           true,  'dhw.dailyheating|wwdailyheating',      'WWKThermostat'],
+        'T_WWKTaeglHeizzeit'        => ['WWK taegliche Heizzeit',              VARIABLETYPE_INTEGER, 'BHP.Minutes',       true,  'dhw.dailyheattime|wwdailyheatingtime',  'WWKThermostat'],
+    ];
+
+    // MQTT Datenfluss (IP-Symcon MQTT Server / Client)
+    private const MQTT_TX = '{043EA491-0325-4ADD-8FC2-A30C8EEB4D3F}';
+
+    // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
+    private const PROFILES_NUMERIC = [
+        'BHP.Bar'      => [VARIABLETYPE_FLOAT,   'Gauge',       ' bar',   0,   6,      0.1,  1],
+        'BHP.kWh'      => [VARIABLETYPE_FLOAT,   'Electricity', ' kWh',   0,   999999, 0.1,  1],
+        'BHP.kW'       => [VARIABLETYPE_FLOAT,   'Electricity', ' kW',    0,   20,     0.1,  2],
+        'BHP.Watt'     => [VARIABLETYPE_INTEGER, 'Electricity', ' W',     0,   9000,   1,    0],
+        'BHP.COP'      => [VARIABLETYPE_FLOAT,   'Graph',       '',       0,   10,     0.01, 2],
+        'BHP.Hours'    => [VARIABLETYPE_FLOAT,   'Clock',       ' h',     0,   999999, 1,    0],
+        'BHP.HoursInt' => [VARIABLETYPE_INTEGER, 'Clock',       ' h',     0,   48,     1,    0],
+        'BHP.Minutes'  => [VARIABLETYPE_INTEGER, 'Clock',       ' min',   0,   3810,   1,    0],
+        'BHP.Percent'  => [VARIABLETYPE_INTEGER, 'Intensity',   ' %',     0,   100,    1,    0],
+        'BHP.RPM'      => [VARIABLETYPE_INTEGER, 'Gear',        ' rpm',   0,   9000,   1,    0],
+        'BHP.mbar'     => [VARIABLETYPE_INTEGER, 'Gauge',       ' mbar',  0,   1000,   10,   0],
+        'BHP.lh'       => [VARIABLETYPE_FLOAT,   'Drops',       ' l/h',   0,   5000,   0.1,  1],
+        'BHP.lmin'     => [VARIABLETYPE_FLOAT,   'Drops',       ' l/min', 0,   100,    0.1,  1],
+        'BHP.Kmin'     => [VARIABLETYPE_INTEGER, 'Clock',       ' Kmin',  0,   1000,   10,   0],
+        'BHP.TempDiff' => [VARIABLETYPE_FLOAT,   'Temperature', ' K',     -20, 20,     0.5,  1],
+    ];
+
+    // Name => [[Wert, Text, Farbe], ...]
+    private const PROFILES_ENUM = [
+        'BHP.SilentMode'    => [[0, 'Aus', 0x888888], [1, 'Auto', 0x0066CC], [2, 'An', 0x00AA44]],
+        'BHP.PrimaryMode'   => [[0, 'Auto', 0x0066CC], [1, 'Kontinuierlich', 0xFF6600]],
+        'BHP.HeaterPower'   => [[0, '0 kW', 0x888888], [2, '2 kW', 0xFFAA00], [3, '3 kW', 0xFF8800], [4, '4 kW', 0xFF6600], [6, '6 kW', 0xFF4400], [9, '9 kW', 0xFF0000]],
+        'BHP.OperatingMode' => [[0, 'Aus', 0x888888], [1, 'Manuell', 0xFF6600], [2, 'Auto', 0x00AA44]],
+        'BHP.HPMode'        => [[0, 'Heizen', 0xFF4400], [1, 'Kühlen', 0x0066CC], [2, 'Heizen und Kühlen', 0x9900CC]],
+        'BHP.DHWMode'       => [[0, 'Aus', 0x888888], [1, 'Eco+', 0x00CC66], [2, 'Eco', 0x00AA44], [3, 'Komfort', 0xFF6600], [4, 'Auto', 0x0066CC]],
+        'BHP.CircMode'      => [[0, 'Aus', 0x888888], [1, '1x3 min', 0xAACC00], [2, '2x3 min', 0x88CC00], [3, '3x3 min', 0x66BB00], [4, '4x3 min', 0x44AA00], [5, '5x3 min', 0x229900], [6, '6x3 min', 0x008800], [7, 'Kontinuierlich', 0xFF6600]],
+        'BHP.CircModeTH'    => [[0, 'Aus', 0x888888], [1, 'An', 0x00AA44], [2, 'Auto', 0x0066CC], [3, 'Eigenprog', 0xFF6600]],
+        'BHP.AuxMode'       => [[0, 'Eco', 0x00AA44], [1, 'Komfort', 0xFF6600]],
+        'BHP.WWKComfort'    => [[0, 'Eco', 0x00AA44], [1, 'Gehobener Komfort', 0xFF6600]],
+        'BHP.Gebaeudetyp'   => [[0, 'Leicht', 0x66AAFF], [1, 'Mittel', 0xFFAA00], [2, 'Schwer', 0xFF4400]],
+        'BHP.Heizungstyp'   => [[0, 'Aus', 0x888888], [1, 'Heizkörper', 0xFF6600], [2, 'Konvektor', 0xFFAA00], [3, 'Fußboden', 0x00AA44]],
+        'BHP.SommerModus'   => [[0, 'Sommer', 0xFFDD00], [1, 'Auto', 0x0066CC], [2, 'Winter', 0x4488FF]],
+        'BHP.Absenkmodus'   => [[0, 'Außen', 0x4488FF], [1, 'Raum', 0xFF6600], [2, 'Reduziert', 0x888888]],
+        'BHP.Frostmodus'    => [[0, 'Raum', 0xFF6600], [1, 'Außen', 0x4488FF], [2, 'Raum und Außen', 0x9900CC]],
+        'BHP.Steuermodus'   => [[0, 'Wetter kompensiert', 0x0066CC], [1, 'Basispunkt Außentemp.', 0xFF6600], [2, 'na', 0x888888], [3, 'Raum', 0x00AA44], [4, 'Leistung', 0xFFAA00], [5, 'Konstant', 0xFF4400]],
+        'BHP.Programm'      => [[0, 'Prog 1', 0x0066CC], [1, 'Prog 2', 0xFF6600]],
+        'BHP.SchaltModus'   => [[0, 'Level', 0x0066CC], [1, 'Absolut', 0xFF6600]],
+        'BHP.Wochentag'     => [[0, 'Mo', 0x0066CC], [1, 'Di', 0x0066CC], [2, 'Mi', 0x0066CC], [3, 'Do', 0x0066CC], [4, 'Fr', 0x0066CC], [5, 'Sa', 0xFF6600], [6, 'So', 0xFF4400], [7, 'Alle', 0x00AA44]],
+    ];
+
+    public function Create(): void
+    {
+        //Never delete this line!
+        parent::Create();
+
+        $this->RegisterPropertyString('TopicPrefix', 'ems-esp');
+        $this->RegisterPropertyBoolean('EnableBoiler', true);
+        $this->RegisterPropertyBoolean('EnableThermostat', true);
+        $this->RegisterPropertyBoolean('EnableEnergy', true);
+        $this->RegisterPropertyInteger('UpdateInterval', 0);
+        $this->RegisterPropertyInteger('TileDesign', 2);
+
+        $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
+
+        // Kachel-Visualisierung ueber HTML-SDK (module.html)
+        $this->SetVisualizationType(1);
+
+        $this->ConnectParent('{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}');
+    }
+
+    public function Destroy(): void
+    {
+        //Never delete this line!
+        parent::Destroy();
+    }
+
+    public function ApplyChanges(): void
+    {
+        //Never delete this line!
+        parent::ApplyChanges();
+
+        $this->RegisterProfiles();
+        $this->MigrateCategories();
+
+        $position = 0;
+        $this->MaintainEntities(self::BOILER_ENTITIES, $this->ReadPropertyBoolean('EnableBoiler'), $position);
+        $this->MaintainEntities(self::THERMOSTAT_ENTITIES, $this->ReadPropertyBoolean('EnableThermostat'), $position);
+
+        // Empfangsfilter: Symcon kann "/" im JSON als "\/" escapen, daher optionaler Backslash
+        // EMS-ESP sendet auf <base>/boiler_data, <base>/thermostat_data (verschachtelt)
+        // bzw. <base>/boiler_data_dhw, <base>/thermostat_data_hc1 ... (Einzel-Topics)
+        $filters = [];
+        if ($this->ReadPropertyBoolean('EnableBoiler')) {
+            $filters[] = $this->TopicPattern('boiler_data') . '(_[a-z0-9]+)?';
+        }
+        if ($this->ReadPropertyBoolean('EnableThermostat')) {
+            $filters[] = $this->TopicPattern('thermostat_data') . '(_[a-z0-9]+)?';
+        }
+        // Ohne aktive Geraete nichts empfangen (leerer Filter wuerde ALLES durchlassen)
+        $this->SetReceiveDataFilter(empty($filters) ? '.*"Topic":"\x00NONE\x00".*' : '.*"Topic":"(' . implode('|', $filters) . ')".*');
+
+        $interval = $this->ReadPropertyInteger('UpdateInterval');
+        $this->SetTimerInterval('UpdateTimer', $interval > 0 ? $interval * 1000 : 0);
+
+        if (trim($this->ReadPropertyString('TopicPrefix')) === '') {
+            $this->SetStatus(201);
+            return;
+        }
+        $this->SetStatus(102);
+    }
+
+    public function ReceiveData(string $JSONString): string
+    {
+        $data = json_decode($JSONString, true);
+        if (!is_array($data) || !isset($data['Topic'], $data['Payload'])) {
+            return '';
+        }
+
+        $payload = $this->DecodePayload((string) $data['Payload']);
+        if (!is_array($payload)) {
+            $this->SendDebug(__FUNCTION__, 'Payload kein JSON: ' . $data['Topic'], 0);
+            return '';
+        }
+        $this->SendDebug(__FUNCTION__, $data['Topic'] . ' => ' . json_encode($payload), 0);
+
+        $prefix = preg_quote($this->ReadPropertyString('TopicPrefix'), '/');
+        $topic = str_replace('\\/', '/', (string) $data['Topic']);
+        if (!preg_match('/^' . $prefix . '\/(boiler|thermostat)_data(?:_([a-z0-9]+))?$/', $topic, $m)) {
+            return '';
+        }
+        if ($m[1] === 'boiler' && !$this->ReadPropertyBoolean('EnableBoiler')) {
+            return '';
+        }
+        if ($m[1] === 'thermostat' && !$this->ReadPropertyBoolean('EnableThermostat')) {
+            return '';
+        }
+        // Einzel-Topic (z.B. thermostat_data_hc1) wie verschachteltes Objekt behandeln
+        if (($m[2] ?? '') !== '') {
+            $payload = [$m[2] => $payload];
+        }
+        $this->ProcessData($this->Flatten($payload), $m[1] === 'boiler' ? self::BOILER_ENTITIES : self::THERMOSTAT_ENTITIES);
+        return '';
+    }
+
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        $this->SendDebug(__FUNCTION__, $Ident . ' => ' . json_encode($Value), 0);
+
+        if (isset(self::BOILER_ENTITIES[$Ident]) && self::BOILER_ENTITIES[$Ident][3]) {
+            $device = 'boiler';
+            $emsKey = self::BOILER_ENTITIES[$Ident][4];
+        } elseif (isset(self::THERMOSTAT_ENTITIES[$Ident]) && self::THERMOSTAT_ENTITIES[$Ident][3]) {
+            $device = 'thermostat';
+            $emsKey = self::THERMOSTAT_ENTITIES[$Ident][4];
+        } else {
+            throw new Exception('Invalid Ident: ' . $Ident);
+        }
+        if ($emsKey === '') {
+            return;
+        }
+        $this->SendEntity($Ident, $Value);
+    }
+
+    /**
+     * HTML-SDK: liefert die Kachel. Metadaten und aktuelle Werte werden direkt eingebettet,
+     * spaetere Aenderungen kommen ueber UpdateVisualizationValue -> handleMessage().
+     */
+    public function GetVisualizationTile(): string
+    {
+        $meta = [];
+        foreach ([self::BOILER_ENTITIES, self::THERMOSTAT_ENTITIES] as $entities) {
+            foreach ($entities as $ident => [$name, $type, $profile, $writable, , $category]) {
+                if (!@$this->GetIDForIdent($ident)) {
+                    continue;
+                }
+                $meta[$ident] = ['n' => $this->Translate($name), 't' => $type, 'p' => $profile, 'w' => $writable, 'c' => $category];
+            }
+        }
+        $profiles = ['~Temperature' => ['s' => ' °C', 'min' => 5, 'max' => 80, 'step' => 0.5, 'd' => 1]];
+        foreach (self::PROFILES_NUMERIC as $name => [, , $suffix, $min, $max, $step, $digits]) {
+            $profiles[$name] = ['s' => $suffix, 'min' => $min, 'max' => $max, 'step' => $step, 'd' => $digits];
+        }
+        foreach (self::PROFILES_ENUM as $name => $entries) {
+            $profiles[$name] = ['e' => array_map(fn (array $e): array => [$e[0], $this->Translate($e[1])], $entries)];
+        }
+
+        $init = json_encode([
+            'meta'     => $meta,
+            'profiles' => $profiles,
+            'values'   => $this->CollectValues(array_keys($meta)),
+        ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+
+        $file = match ($this->ReadPropertyInteger('TileDesign')) {
+            0       => 'module.html',
+            1       => 'module_cockpit.html',
+            default => 'module_kachel.html',
+        };
+        $html = (string) file_get_contents(__DIR__ . '/' . $file);
+        // Schriften der Lichtsteuerung (Figtree, Bricolage Grotesque) eingebettet, damit die Kachel ohne Internet gleich aussieht
+        $html = str_replace('/*BHP_FONTS*/', (string) @file_get_contents(__DIR__ . '/fonts.css'), $html);
+        return str_replace('/*BHP_INIT*/null', $init, $html);
+    }
+
+    // =========================================================================
+    // Oeffentliche Funktionen (BHP_*)
+    // =========================================================================
+
+    public function SetupVariables(): void
+    {
+        IPS_ApplyChanges($this->InstanceID);
+        echo 'Variablen angelegt: ' . (count(self::BOILER_ENTITIES) + count(self::THERMOSTAT_ENTITIES)) . "\n";
+    }
+
+    public function RequestUpdate(): void
+    {
+        if (!$this->HasActiveParent()) {
+            return;
+        }
+        // EMS-ESP-Systembefehl "publish": sendet alle Werte sofort neu
+        $this->SendPacket($this->ReadPropertyString('TopicPrefix') . '/system/publish', '');
+    }
+
+    public function DHWOneTimeCharge(): void
+    {
+        $this->SendEntity('B_WWKEinmalladung', true);
+    }
+
+    public function SetHK1Mode(int $Mode): void
+    {
+        $this->SendEntity('T_HK1Betriebsart', $Mode);
+    }
+
+    public function SetHPMode(int $Mode): void
+    {
+        $this->SendEntity('T_HK1WPModus', $Mode);
+    }
+
+    public function SetDHWMode(int $Mode): void
+    {
+        $this->SendEntity('T_WWKBetriebsart', $Mode);
+    }
+
+    public function SetSilentMode(int $Mode): void
+    {
+        $this->SendEntity('B_Silentmodus', $Mode);
+    }
+
+    public function SetFlowTemp(float $Temperature): void
+    {
+        $this->SendEntity('B_VorlaufGewaehlt', $Temperature);
+    }
+
+    public function SetDHWTemp(float $Temperature): void
+    {
+        $this->SendEntity('B_WWKGewaehltTemp', $Temperature);
+    }
+
+    public function SetAbsent(bool $Value): void
+    {
+        $this->SendEntity('T_Abwesend', $Value);
+    }
+
+    // =========================================================================
+    // Private Methoden
+    // =========================================================================
+
+    private function TopicPattern(string $device): string
+    {
+        $parts = explode('/', $this->ReadPropertyString('TopicPrefix') . '/' . $device);
+        return implode('\\\\?/', array_map(static fn (string $p): string => preg_quote($p, '/'), $parts));
+    }
+
+    private function DecodePayload(string $raw): mixed
+    {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        // Je nach Symcon-Version kommt der Payload hex-kodiert
+        if ($raw !== '' && strlen($raw) % 2 === 0 && ctype_xdigit($raw)) {
+            $decoded = json_decode((string) hex2bin($raw), true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return null;
+    }
+
+    private function ProcessData(array $payload, array $entities): void
+    {
+        // Feld 4 enthaelt den EMS-ESP-Namen, ggf. mit Ausweichnamen aelterer Firmware: "dhw.seltemp|wwseltemp"
+        $keyMap = [];
+        foreach ($entities as $ident => $def) {
+            foreach (array_filter(explode('|', $def[4])) as $key) {
+                $keyMap[strtolower($key)] ??= $ident;
+            }
+        }
+        $changed = [];
+        foreach ($payload as $key => $value) {
+            $ident = $keyMap[strtolower((string) $key)] ?? null;
+            if ($ident === null || $value === null || !@$this->GetIDForIdent($ident)) {
+                continue;
+            }
+            $this->SetVarValue($ident, $value, $entities[$ident][1], $entities[$ident][2]);
+            $changed[] = $ident;
+        }
+        if ($this->ReadPropertyBoolean('EnableEnergy')) {
+            $this->CalculateCOP();
+            $changed[] = 'B_COP';
+        }
+        $this->PushValues($changed);
+    }
+
+    private function CollectValues(array $idents): array
+    {
+        $values = [];
+        foreach ($idents as $ident) {
+            if (@$this->GetIDForIdent($ident)) {
+                $values[$ident] = $this->GetValue($ident);
+            }
+        }
+        return $values;
+    }
+
+    private function PushValues(array $idents): void
+    {
+        $values = $this->CollectValues(array_unique($idents));
+        if (!empty($values)) {
+            $this->UpdateVisualizationValue(json_encode($values, JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    private function SetVarValue(string $ident, mixed $value, int $type, string $profile = ''): void
+    {
+        // Auswahlwerte kommen je nach EMS-ESP-Einstellung "Enum Format" als Index oder als Text
+        if ($type === VARIABLETYPE_INTEGER && isset(self::PROFILES_ENUM[$profile]) && is_string($value) && !is_numeric($value)) {
+            $this->SetBuffer('EnumAsText', '1');
+            $index = $this->EnumIndex($profile, $value);
+            if ($index === null) {
+                $this->SendDebug(__FUNCTION__, $ident . ': unbekannter Auswahlwert ' . json_encode($value), 0);
+                return;
+            }
+            $value = $index;
+        } elseif ($type === VARIABLETYPE_INTEGER && isset(self::PROFILES_ENUM[$profile])) {
+            $this->SetBuffer('EnumAsText', '0');
+        }
+        switch ($type) {
+            case VARIABLETYPE_BOOLEAN:
+                $v = is_string($value)
+                    ? in_array(strtolower($value), ['1', 'true', 'on', 'yes', 'an', 'ein', 'aktiv'], true)
+                    : (bool) $value;
+                $this->SetValue($ident, $v);
+                break;
+            case VARIABLETYPE_INTEGER:
+            case VARIABLETYPE_FLOAT:
+                if (is_string($value)) {
+                    $value = str_replace(',', '.', $value);
+                }
+                if (!is_numeric($value) && !is_bool($value)) {
+                    $this->SendDebug(__FUNCTION__, $ident . ': nicht numerisch: ' . json_encode($value), 0);
+                    return;
+                }
+                $this->SetValue($ident, $type === VARIABLETYPE_INTEGER ? (int) round((float) $value) : (float) $value);
+                break;
+            default:
+                $this->SetValue($ident, is_bool($value) ? ($value ? 'true' : 'false') : (string) $value);
+                break;
+        }
+    }
+
+    /**
+     * Schreibt einen Wert ueber EMS-ESP: Topic <base>/<geraet>, Payload {"cmd":..,"data":..[,"hc":n]}
+     * Heizkreis-Werte (hc1.xxx) werden ueber "hc" adressiert, Warmwasser als "dhw.xxx".
+     */
+    private function SendEntity(string $ident, mixed $value): void
+    {
+        if (isset(self::BOILER_ENTITIES[$ident])) {
+            [$device, $def] = ['boiler', self::BOILER_ENTITIES[$ident]];
+        } elseif (isset(self::THERMOSTAT_ENTITIES[$ident])) {
+            [$device, $def] = ['thermostat', self::THERMOSTAT_ENTITIES[$ident]];
+        } else {
+            throw new Exception('Invalid Ident: ' . $ident);
+        }
+        $key = explode('|', $def[4])[0];
+        if ($key === '') {
+            return;
+        }
+        $value = match ($def[1]) {
+            VARIABLETYPE_BOOLEAN => (bool) $value,
+            VARIABLETYPE_INTEGER => (int) $value,
+            VARIABLETYPE_FLOAT   => (float) $value,
+            default              => (string) $value,
+        };
+
+        $data = $value;
+        if ($def[1] === VARIABLETYPE_INTEGER && isset(self::PROFILES_ENUM[$def[2]]) && $this->GetBuffer('EnumAsText') === '1') {
+            // EMS-ESP liefert Texte -> auch als Text senden (EMS-ESP versteht Index und Text)
+            foreach (self::PROFILES_ENUM[$def[2]] as $e) {
+                if ($e[0] === $value) {
+                    $data = $e[1];
+                }
+            }
+        }
+        $command = ['cmd' => $key, 'data' => $data];
+        if (preg_match('/^hc(\d+)\.(.+)$/', $key, $m)) {
+            $command = ['cmd' => $m[2], 'data' => $data, 'hc' => (int) $m[1]];
+        }
+        $this->SendPacket($this->ReadPropertyString('TopicPrefix') . '/' . $device, json_encode($command, JSON_UNESCAPED_UNICODE));
+
+        $this->SetValue($ident, $value);
+        $this->PushValues([$ident]);
+    }
+
+    /** Verschachtelte EMS-ESP-Daten flach machen: {"hc1":{"mode":..}} -> {"hc1.mode":..} */
+    private function Flatten(array $data, string $prefix = ''): array
+    {
+        $result = [];
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $result += $this->Flatten($value, $prefix . $key . '.');
+            } else {
+                $result[$prefix . $key] = $value;
+            }
+        }
+        return $result;
+    }
+
+    /** Auswahltext von EMS-ESP ("Basispunkt Außentemp.", "prog 1", "Eco+") dem Profilwert zuordnen */
+    private function EnumIndex(string $profile, string $text): ?int
+    {
+        $norm = static fn (string $t): string => preg_replace('/[^\p{L}\p{N}]/u', '', str_replace('+', 'plus', mb_strtolower($t)));
+        $wanted = $norm($text);
+        foreach (self::PROFILES_ENUM[$profile] as $e) {
+            if ($norm($e[1]) === $wanted || $norm($this->Translate($e[1])) === $wanted) {
+                return $e[0];
+            }
+        }
+        return null;
+    }
+
+    private function SendPacket(string $topic, string $payload): void
+    {
+        if (!$this->HasActiveParent()) {
+            $this->SendDebug(__FUNCTION__, 'Kein aktiver MQTT-Parent', 0);
+            return;
+        }
+        $this->SendDataToParent(json_encode([
+            'DataID'           => self::MQTT_TX,
+            'PacketType'       => 3,
+            'QualityOfService' => 0,
+            'Retain'           => false,
+            'Topic'            => $topic,
+            'Payload'          => $payload,
+        ]));
+        $this->SendDebug(__FUNCTION__, $topic . ' => ' . $payload, 0);
+    }
+
+    private function CalculateCOP(): void
+    {
+        foreach (['B_HeizenEnergie', 'B_WWKEnergie', 'B_GesamtVerbrauch', 'B_COP'] as $ident) {
+            if (!@$this->GetIDForIdent($ident)) {
+                return;
+            }
+        }
+        $heat = $this->GetValue('B_HeizenEnergie') + $this->GetValue('B_WWKEnergie');
+        $elec = $this->GetValue('B_GesamtVerbrauch');
+        if ($elec > 0) {
+            $this->SetValue('B_COP', round($heat / $elec, 2));
+        }
+    }
+
+    /**
+     * Legt Variablen direkt unter der Instanz an (GetIDForIdent findet nur direkte Kinder).
+     * Deaktivierte Geraete werden entfernt.
+     */
+    private function MaintainEntities(array $entities, bool $keep, int &$position): void
+    {
+        foreach ($entities as $ident => [$name, $type, $profile, $writable]) {
+            $position++;
+            $this->MaintainVariable($ident, $this->Translate($name), $type, $profile, $position, $keep);
+            if ($keep && $writable) {
+                $this->EnableAction($ident);
+            }
+        }
+    }
+
+    /**
+     * Fruehere Versionen haben Variablen in Unterkategorien verschoben. Diese wieder
+     * direkt unter die Instanz holen und die leeren Kategorien entfernen.
+     */
+    private function MigrateCategories(): void
+    {
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $childID) {
+            $ident = IPS_GetObject($childID)['ObjectIdent'];
+            if (!IPS_CategoryExists($childID) || !str_starts_with($ident, 'DevCat')) {
+                continue;
+            }
+            foreach (IPS_GetChildrenIDs($childID) as $subID) {
+                if (IPS_CategoryExists($subID) && str_starts_with(IPS_GetObject($subID)['ObjectIdent'], 'SubCat')) {
+                    foreach (IPS_GetChildrenIDs($subID) as $varID) {
+                        IPS_SetParent($varID, $this->InstanceID);
+                    }
+                    if (count(IPS_GetChildrenIDs($subID)) === 0) {
+                        IPS_DeleteCategory($subID);
+                    }
+                } else {
+                    IPS_SetParent($subID, $this->InstanceID);
+                }
+            }
+            if (count(IPS_GetChildrenIDs($childID)) === 0) {
+                IPS_DeleteCategory($childID);
+            }
+        }
+    }
+
+    private function RegisterProfiles(): void
+    {
+        foreach (self::PROFILES_NUMERIC as $name => [$type, $icon, $suffix, $min, $max, $step, $digits]) {
+            if (!IPS_VariableProfileExists($name)) {
+                IPS_CreateVariableProfile($name, $type);
+            }
+            IPS_SetVariableProfileIcon($name, $icon);
+            IPS_SetVariableProfileText($name, '', $suffix);
+            IPS_SetVariableProfileValues($name, $min, $max, $step);
+            if ($type === VARIABLETYPE_FLOAT) {
+                IPS_SetVariableProfileDigits($name, $digits);
+            }
+        }
+        foreach (self::PROFILES_ENUM as $name => $entries) {
+            if (!IPS_VariableProfileExists($name)) {
+                IPS_CreateVariableProfile($name, VARIABLETYPE_INTEGER);
+            }
+            foreach (IPS_GetVariableProfile($name)['Associations'] as $a) {
+                IPS_SetVariableProfileAssociation($name, $a['Value'], '', '', -1);
+            }
+            foreach ($entries as [$value, $label, $color]) {
+                IPS_SetVariableProfileAssociation($name, $value, $label, '', $color);
+            }
+        }
+    }
+}
