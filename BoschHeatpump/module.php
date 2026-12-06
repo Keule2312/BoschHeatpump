@@ -48,7 +48,9 @@ class BoschHeatpump extends IPSModuleStrict
         'B_Kompressordrehzahl'      => ['Kompressordrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.RPM',           false, 'hpcompspd',           'Kompressor'],
         'B_Kompressorleistung'      => ['Kompressorleistung',                   VARIABLETYPE_FLOAT,   'BHP.kW',            false, 'hppower',             'Kompressor'],
         'B_AktKompressorleistung'   => ['Akt Kompressorleistung',               VARIABLETYPE_INTEGER, 'BHP.Watt',          false, 'hpcurrpower|hpcomppower',         'Kompressor'],
-        'B_KompressorStarts'        => ['Gesamtkompressorstarts',               VARIABLETYPE_INTEGER, '',                  false, 'hpstarts',            'Kompressor'],
+        'B_KompressorStarts'        => ['Gesamtkompressorstarts',               VARIABLETYPE_INTEGER, '',                  false, 'totalcompstarts|hpstarts', 'Kompressor'],
+        'B_KompressorStartsHeute'   => ['Kompressorstarts heute',               VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
+        'B_KompressorStartsWWHeute' => ['Kompressorstarts heute Warmwasser',    VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
         'B_Solepumpendrehzahl'      => ['Solepumpendrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpbrinepumpspd|hpsourcepumpspd',     'Kompressor'],
         'B_Zirkpumpendrehzahl'      => ['Zirkulationspumpendrehzahl',           VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpcircspd|circpumpspd',         'Kompressor'],
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
@@ -57,14 +59,14 @@ class BoschHeatpump extends IPSModuleStrict
         'B_Durchfluss1'             => ['Durchfluss PC1',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc1flow|pc1flowrate',         'Kompressor'],
         'B_AnlageGesamtlaufzeit'    => ['Anlagengesamtlaufzeit',                VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'ubauptime',           'Betriebszeiten'],
         'B_WPGesamtbetriebszeit'    => ['Gesamtbetriebszeit WP',               VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimetotal|hptotalcomptime',     'Betriebszeiten'],
-        'B_BetriebszeitHeizen'      => ['Betriebszeit Heizen',                  VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'hpheattime',          'Betriebszeiten'],
+        'B_BetriebszeitHeizen'      => ['Betriebszeit Heizen',                  VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecontrol|hpheattime',          'Betriebszeiten'],
         'B_BetriebszeitKompHeizen'  => ['Betriebszeit Kompressor Heizen',       VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecompheating|hpcompheattime',      'Betriebszeiten'],
         'B_BetriebszeitKompKuehlen' => ['Betriebszeit Kompressor Kuehlen',      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimecompcooling|hpcompcooltime',      'Betriebszeiten'],
         'B_BetriebszeitKompWWK'     => ['WWK Betriebszeit Kompressor',          VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'dhw.uptimecomp|hpdhwtime',           'Betriebszeiten'],
         'B_HeizbetriebStarts'       => ['Heizungsregelungstarts',               VARIABLETYPE_INTEGER, '',                  false, 'heatingstarts|hpheatstarts',        'Betriebszeiten'],
         'B_KuehlbetriebStarts'      => ['Kuehlregelungstarts',                  VARIABLETYPE_INTEGER, '',                  false, 'coolingstarts|hpcoolstarts',        'Betriebszeiten'],
         'B_WWKStartsWP'             => ['WWK Anzahl Starts WP',                 VARIABLETYPE_INTEGER, '',                  false, 'dhw.startshp|hpdhwstarts',         'Betriebszeiten'],
-        'B_BrennerStarts'           => ['Brennerstarts',                        VARIABLETYPE_INTEGER, '',                  false, 'burnStarts',          'Betriebszeiten'],
+        'B_BrennerStarts'           => ['Brennerstarts',                        VARIABLETYPE_INTEGER, '',                  false, 'burnstarts',          'Betriebszeiten'],
         'B_BrennerLaufzeit'         => ['Brennerlaufzeit',                      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'burnWorkMin',         'Betriebszeiten'],
         'B_HeizlaufzeitMin'         => ['Heizlaufzeit',                         VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'heatWorkMin',         'Betriebszeiten'],
         'B_GesamtEnergie'           => ['Gesamtenergie Waerme',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgtotal',            'EnergieAbgabe'],
@@ -292,6 +294,10 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyInteger('TileDesign', 2);
 
+        // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
+        $this->RegisterAttributeString('StartsTag', '{}');
+        $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
+
         $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
 
         // Kachel-Visualisierung ueber HTML-SDK (module.html)
@@ -334,6 +340,8 @@ class BoschHeatpump extends IPSModuleStrict
         }
         // Ohne aktive Geraete nichts empfangen (leerer Filter wuerde ALLES durchlassen)
         $this->SetReceiveDataFilter(empty($filters) ? '.*"Topic":"\x00NONE\x00".*' : '.*"Topic":"(' . implode('|', $filters) . ')".*');
+
+        $this->ScheduleNewDay();
 
         $interval = $this->ReadPropertyInteger('UpdateInterval');
         $this->SetTimerInterval('UpdateTimer', $interval > 0 ? $interval * 1000 : 0);
@@ -456,6 +464,14 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SendPacket($this->ReadPropertyString('TopicPrefix') . '/system/publish', '');
     }
 
+    /** Tageswechsel (Timer um Mitternacht): Starts heute auf 0 */
+    public function NewDay(): void
+    {
+        $this->WriteAttributeString('StartsTag', '{}');
+        $this->PushValues($this->CalculateStartsToday());
+        $this->ScheduleNewDay();
+    }
+
     public function DHWOneTimeCharge(): void
     {
         $this->SendEntity('B_WWKEinmalladung', true);
@@ -542,6 +558,9 @@ class BoschHeatpump extends IPSModuleStrict
             $this->SetVarValue($ident, $value, $entities[$ident][1], $entities[$ident][2]);
             $changed[] = $ident;
         }
+        if (array_intersect($changed, ['B_KompressorStarts', 'B_WWKStartsWP'])) {
+            $changed = array_merge($changed, $this->CalculateStartsToday());
+        }
         if ($this->ReadPropertyBoolean('EnableEnergy')) {
             $this->CalculateCOP();
             $changed[] = 'B_COP';
@@ -597,6 +616,10 @@ class BoschHeatpump extends IPSModuleStrict
                 if (!is_numeric($value) && !is_bool($value)) {
                     $this->SendDebug(__FUNCTION__, $ident . ': nicht numerisch: ' . json_encode($value), 0);
                     return;
+                }
+                // EMS-ESP liefert Laufzeiten in Minuten, angezeigt werden Stunden
+                if ($profile === 'BHP.Hours') {
+                    $value = round((float) $value / 60, 1);
                 }
                 $this->SetValue($ident, $type === VARIABLETYPE_INTEGER ? (int) round((float) $value) : (float) $value);
                 break;
@@ -692,6 +715,42 @@ class BoschHeatpump extends IPSModuleStrict
             'Payload'          => $this->GetBuffer('PayloadHex') === '0' ? $payload : bin2hex($payload),
         ]));
         $this->SendDebug(__FUNCTION__, $topic . ' => ' . $payload, 0);
+    }
+
+    private function ScheduleNewDay(): void
+    {
+        $this->SetTimerInterval('DayTimer', (strtotime('tomorrow') - time() + 5) * 1000);
+    }
+
+    /**
+     * Kompressorstarts seit Tagesbeginn aus den Gesamtzaehlern. Basis ist der erste Zaehlerstand des Tages
+     * (wird gemerkt, wenn nach Mitternacht der erste Wert kommt).
+     */
+    private function CalculateStartsToday(): array
+    {
+        $now = [
+            'gesamt' => @$this->GetIDForIdent('B_KompressorStarts') ? (int) $this->GetValue('B_KompressorStarts') : null,
+            'ww'     => @$this->GetIDForIdent('B_WWKStartsWP') ? (int) $this->GetValue('B_WWKStartsWP') : null,
+        ];
+        $base = json_decode($this->ReadAttributeString('StartsTag'), true) ?: [];
+        $today = date('Y-m-d');
+        if (($base['tag'] ?? '') !== $today) {
+            $base = ['tag' => $today] + $now;
+        }
+        $changed = [];
+        foreach (['gesamt' => 'B_KompressorStartsHeute', 'ww' => 'B_KompressorStartsWWHeute'] as $key => $ident) {
+            if ($now[$key] === null || !@$this->GetIDForIdent($ident)) {
+                continue;
+            }
+            // Zaehler fehlte bisher oder wurde zurueckgesetzt -> ab jetzt zaehlen
+            if (!isset($base[$key]) || $now[$key] < $base[$key]) {
+                $base[$key] = $now[$key];
+            }
+            $this->SetValue($ident, $now[$key] - $base[$key]);
+            $changed[] = $ident;
+        }
+        $this->WriteAttributeString('StartsTag', json_encode($base));
+        return $changed;
     }
 
     private function CalculateCOP(): void

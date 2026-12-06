@@ -318,6 +318,8 @@ function hinweise() {
   if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
   if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
   if (k.sph !== null && k.sph > 1.5) h.push(['warn', 'Kompressor taktet häufig', num(k.sph, 1) + ' Starts/h']);
+  const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute');
+  if (sh !== undefined && sh > 12) h.push(['info', 'Viele Kompressorstarts heute', sh + (shw ? ' · davon ' + shw + ' Warmwasser' : '')]);
   if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
   if (on('B_HeizenAktiv') && k.spread !== null && (k.spread < 2 || k.spread > 10)) h.push(['info', 'Spreizung ungewöhnlich', num(k.spread, 1) + ' K']);
   if (wt !== undefined && ws !== undefined && wt < ws - 5 && !on('B_WarmwasserAktiv')) h.push(['info', 'Warmwasser unter Soll', num(ws - wt, 1) + ' K']);
@@ -611,7 +613,8 @@ const DETAIL = {
     return rahmen('Wärmepumpe', comp ? `${esc(fmt('B_Kompressorleistung'))} · ${esc(fmt('B_Kompressordrehzahl'))}` : 'Kompressor aus',
       chipsFuer('B_Silentmodus', 'Silentmodus') +
       sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Leistung'}) +
-        zeile('B_AktKompressorleistung', {name: 'Leistung aktuell'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}), true) +
+        zeile('B_AktKompressorleistung', {name: 'Leistung aktuell'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
+        zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}), true) +
       sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_Durchfluss0', {name: 'Durchfluss PC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1'}) +
         zeile('B_Heizungspumpe', {name: 'Heizungspumpe'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
       sec('Kältekreis', ['B_TC0', 'B_TC1', 'B_TC3', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_TL2', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
@@ -642,7 +645,7 @@ const DETAIL = {
     const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · Starts je Betriebsstunde über 1,5 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · Starts je Betriebsstunde über 1,5 · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser mehr als 5 K unter Soll · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
   },
   alle() {
     const gruppen = {};
