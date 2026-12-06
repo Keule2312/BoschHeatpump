@@ -232,6 +232,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 @media (max-width:520px){ .ab-tab .soll{display:none}
   .ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
+.raumsoll{margin-top:12px}
 .sp-reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:10px}
 .sp-zahl{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:12px;background:var(--surface-2)}
 .sp-zahl b{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -449,10 +450,11 @@ function kopf(m) {
 function uebersicht() {
   const m = modus(), k = kennzahlen(), h = hinweise();
   const schwer = h.filter(x => x[0] !== 'info').length;
+  const raumSoll = has(ROOM) && M[ROOM].w ? `<div class="raumsoll">${regler(ROOM, 'Raum-Soll', 15, 26, .5)}</div>` : '';
   const betrieb = has('T_HK1Betriebsart') ? `<div class="sec"><div class="label">Betriebsart Heizkreis 1</div><div class="hs">${prof('T_HK1Betriebsart').e.map(e => {
       const sel = e[0] === val('T_HK1Betriebsart');
       return `<button class="hsb ${sel ? 'sel' : 'off'}" data-chip="T_HK1Betriebsart" data-v="${e[0]}" style="${glowStyle(sel ? (GLOW[m.k] || GLOW.ok) : '', sel ? .5 : 0)}"><b>${esc(e[1])}</b><span>${sel ? 'aktiv' : 'wählen'}</span></button>`;
-    }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div></div>` : '';
+    }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div>${raumSoll}</div>` : (raumSoll ? `<div class="sec">${raumSoll}</div>` : '');
 
   const karten = [
     karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
@@ -886,7 +888,7 @@ const DETAIL = {
     const verlauf = (ab.verlauf || []).length ? `<div class="sec"><div class="label">Verlauf</div><div class="rows">${ab.verlauf.map(v => zeileX(v.text, new Date(v.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + new Date(v.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), v.art === 'kurve' ? 'Heizkurve' : 'Ventil')).join('')}</div></div>` : '';
     const kurve = k ? `<div class="hinweis ${k.richtung === 0 ? 'ok' : 'info'}"><b>${fertig ? 'Empfehlung' : 'vorläufig'}</b><span>${esc(k.text)}</span><span class="muted">${esc(k.vorschlag || '')}</span>${fertig && k.richtung !== 0 ? `<button class="chip active" data-abuebernehmen='{"art":"kurve"}'>Übernehmen</button>` : ''}</div>` : '';
     const zeilen = ab.raeume.map(r => `<tr class="${r.ref ? 'ref' : 's' + (r.stufe || 0)}"><td><b>${esc(r.name || 'Raum')}</b><div class="e">${esc(r.empf || '')}</div>${fertig && r.stufe > 0 ? `<button class="chip ab-erledigt" data-abuebernehmen='{"art":"ventil","var":${Number(r.var)}}'>Erledigt – gedrosselt</button>` : ''}${gedrosselt(r) ? `<div class="j">bisher ${gedrosselt(r)} ${gedrosselt(r) === 1 ? 'Stufe' : 'Stufen'} gedrosselt</div>` : ''}</td>
-      <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">${r.ausfall ? '<span style="color:var(--bad)">Fühler meldet nichts</span>' : 'jetzt ' + num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C</td>
+      <td class="z">${r.ist === null ? '–' : num(r.ist, 1) + ' °C'}<div class="j">${r.ausfall ? '<span style="color:var(--bad)">Fühler meldet nichts</span>' : 'jetzt ' + num(r.aktuell, 1)}</div></td><td class="z soll">${num(r.soll, 1)} °C${r.sollHeizung ? '<div class="j">Heizung</div>' : ''}</td>
       <td class="z"><b>${r.abw === null ? '–' : (r.abw > 0 ? '+' : '') + num(r.abw, 1) + ' K'}</b></td></tr>`).join('');
     // Empfehlungen der letzten Runde, die noch nicht erledigt sind (nach dem ersten "Erledigt" beginnt die Messung neu)
     const lz = !fertig && ab.letzte && ab.letzte.offen && ab.letzte.offen.length ? ab.letzte : null;

@@ -13,11 +13,9 @@
             "Cockpit": "Cockpit",
             "Light control style": "Wie Lichtsteuerung",
             "Hydraulic balancing (room temperatures)": "Hydraulischer Abgleich (Raumtemperaturen)",
-            "Rooms with a temperature variable and target. Measured every 10 minutes during the heating period only.": "Räume mit Temperaturvariable und Sollwert. Gemessen wird alle 10 Minuten, nur in der Heizzeit.",
             "Rooms": "Räume",
             "Room": "Raum",
             "Temperature variable": "Temperaturvariable",
-            "Target °C": "Soll °C",
             "Measuring period": "Messdauer",
             "Restart balancing measurement": "Abgleich-Messung neu starten",
             "External electricity meters": "Externe Stromzähler",
@@ -41,7 +39,9 @@
             "€/litre": "€/Liter",
             "ct/litre": "ct/Liter",
             "Annual efficiency of the old oil heating": "Jahresnutzungsgrad der alten Ölheizung",
-            "Calorific value heating oil": "Heizwert Heizöl"
+            "Calorific value heating oil": "Heizwert Heizöl",
+            "Target °C (0 = heating)": "Soll °C (0 = Heizung)",
+            "Rooms with a temperature variable. Target 0 uses the room setpoint of the heating. Measured every 10 minutes during the heating period only.": "Räume mit Temperaturvariable. Soll 0 übernimmt den Raumsollwert der Heizung. Gemessen wird alle 10 Minuten, nur in der Heizzeit."
         }
     }
 }

@@ -52,7 +52,7 @@
             "items": [
                 {
                     "type": "Label",
-                    "caption": "Rooms with a temperature variable and target. Measured every 10 minutes during the heating period only."
+                    "caption": "Rooms with a temperature variable. Target 0 uses the room setpoint of the heating. Measured every 10 minutes during the heating period only."
                 },
                 {
                     "type": "List",
@@ -81,14 +81,14 @@
                             }
                         },
                         {
-                            "caption": "Target °C",
+                            "caption": "Target °C (0 = heating)",
                             "name": "Target",
                             "width": "110px",
-                            "add": 20.5,
+                            "add": 0,
                             "edit": {
                                 "type": "NumberSpinner",
                                 "digits": 1,
-                                "minimum": 10,
+                                "minimum": 0,
                                 "maximum": 28
                             }
                         }

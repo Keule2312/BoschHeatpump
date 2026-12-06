@@ -336,7 +336,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyBoolean('EnableEnergy', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyInteger('TileDesign', 2);
-        // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …]
+        // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …] – Target 0 = Raumsollwert der Heizung
         $this->RegisterPropertyString('Rooms', '[]');
         $this->RegisterPropertyInteger('BalanceHours', 48);
         // Externe Stromzaehler: [{"Name":"…","Role":0|1 (Innen|Aussen),"Energy":id,"Unit":0|1 (kWh|Wh),"Power":id}]
@@ -585,8 +585,13 @@ class BoschHeatpump extends IPSModuleStrict
                     continue;
                 }
                 $key = (string) $id;
-                $data['raeume'][$key] ??= ['summe' => 0.0, 'n' => 0];
-                $data['raeume'][$key]['summe'] += (float) GetValue($id);
+                $ist = (float) GetValue($id);
+                $data['raeume'][$key] ??= ['summe' => 0.0, 'abw' => 0.0, 'soll' => 0.0, 'n' => 0];
+                $data['raeume'][$key]['summe'] += $ist;
+                // Abweichung zum Soll, das zu diesem Zeitpunkt galt (Heizungs-Soll kann sich aendern)
+                $soll = $this->RaumSoll($room);
+                $data['raeume'][$key]['abw'] = ($data['raeume'][$key]['abw'] ?? 0.0) + $ist - $soll;
+                $data['raeume'][$key]['soll'] = ($data['raeume'][$key]['soll'] ?? 0.0) + $soll;
                 $data['raeume'][$key]['n']++;
             }
         }
@@ -981,6 +986,16 @@ class BoschHeatpump extends IPSModuleStrict
         return array_values(array_filter($rooms, static fn ($r): bool => ($r['Variable'] ?? 0) > 0 && IPS_VariableExists((int) $r['Variable'])));
     }
 
+    /** Sollwert eines Raums: eigener Wert oder, wenn leer bzw. 0, der Raumsollwert der Heizung (HK1) */
+    private function RaumSoll(array $room): float
+    {
+        $eigen = (float) ($room['Target'] ?? 0);
+        if ($eigen > 0) {
+            return $eigen;
+        }
+        return @$this->GetIDForIdent('T_HK1GewaehltRaumTemp') ? (float) $this->GetValue('T_HK1GewaehltRaumTemp') : 20.5;
+    }
+
     /** Heizkurve (Auslegung, Fusspunkt, Anhebung): aendert sie sich, beginnt die Messung neu */
     private function AbgleichKurve(): string
     {
@@ -1046,9 +1061,11 @@ class BoschHeatpump extends IPSModuleStrict
         foreach ($rooms as $room) {
             $r = $data['raeume'][(string) $room['Variable']] ?? null;
             $ist = $r && $r['n'] > 0 ? round($r['summe'] / $r['n'], 2) : null;
-            $soll = (float) ($room['Target'] ?? 20.5);
+            // Soll: Mittel der Messung, sonst aktueller Wert (eigener Wert oder Raumsoll der Heizung)
+            $soll = $r && $r['n'] > 0 && isset($r['soll']) ? round($r['soll'] / $r['n'], 2) : $this->RaumSoll($room);
+            $abw = $r && $r['n'] > 0 ? round(isset($r['abw']) ? $r['abw'] / $r['n'] : $ist - $soll, 2) : null;
             $id = (int) $room['Variable'];
-            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => $id, 'ist' => $ist, 'soll' => $soll, 'abw' => $ist === null ? null : round($ist - $soll, 2),
+            $eintrag = ['name' => (string) ($room['Name'] ?? ''), 'var' => $id, 'ist' => $ist, 'soll' => $soll, 'abw' => $abw, 'sollHeizung' => (float) ($room['Target'] ?? 0) <= 0,
                 'aktuell' => round((float) GetValue($id), 1), 'ausfall' => time() - (int) IPS_GetVariable($id)['VariableUpdated'] > self::ABGLEICH_MAX_ALTER * 3600];
             if ($eintrag['abw'] !== null && ($ref === null || $eintrag['abw'] < $result['raeume'][$ref]['abw'])) {
                 $ref = count($result['raeume']);

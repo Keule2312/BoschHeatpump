@@ -57,7 +57,7 @@ Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
 
 __Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):
 
-Räume mit einer vorhandenen Temperaturvariable und dem gewünschten Sollwert eintragen. Das Modul misst alle 10 Minuten, aber nur in der Heizzeit (nicht im Sommerbetrieb, bei Abwesenheit oder Urlaub), und mittelt über die Messdauer (Standard 48 h). Danach empfiehlt es:
+Räume mit einer vorhandenen Temperaturvariable eintragen. Der Sollwert ist optional: bei 0 gilt der Raumsollwert der Heizung (HK1), und zwar der zum Zeitpunkt jeder Messung gültige. Das Modul misst alle 10 Minuten, aber nur in der Heizzeit (nicht im Sommerbetrieb, bei Abwesenheit oder Urlaub), und mittelt über die Messdauer (Standard 48 h). Danach empfiehlt es:
 
 * die Heizkurve so einzustellen, dass der kälteste Raum (Referenzraum) sein Soll gerade erreicht,
 * zu warme Räume am Ventilunterteil bzw. an der Rücklaufverschraubung um eine oder zwei Stufen zu drosseln.
