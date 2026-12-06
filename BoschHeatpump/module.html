@@ -354,7 +354,8 @@ function derived() {
   fl('#fl-hk', on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
   fl('#fl-ww', on('B_WarmwasserAktiv'));
 
-  if (has('B_VorlaufAktuell') && has('B_Ruecklauftemperatur')) $$('#spread').forEach(e => e.textContent = num(V.B_VorlaufAktuell - V.B_Ruecklauftemperatur, 1) + ' K');
+  const vlWp = V.B_TC3 || V.B_TC1;  // Spreizung im WP-Kreis: TC3 - TC0
+  if (vlWp && has('B_TC0')) $$('#spread').forEach(e => e.textContent = num(vlWp - V.B_TC0, 1) + ' K');
   $$('#copbar').forEach(e => e.style.width = Math.min(100, (V.B_COP || 0) / 6 * 100) + '%');
 
   const rt = V.T_HK1GewaehltRaumTemp;

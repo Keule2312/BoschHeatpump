@@ -15,25 +15,26 @@ class BoschHeatpump extends IPSModuleStrict
         'B_HeizbetriebAktiviert'    => ['Heizbetrieb aktiviert',               VARIABLETYPE_BOOLEAN, '~Switch',           true,  'heatingactivated',    'Status'],
         'B_Notbetrieb'              => ['Notbetrieb',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'emergencyops|emergencyop',         'Status'],
         'B_LetzterFehler'           => ['Letzter Fehler',                        VARIABLETYPE_STRING,  '',                 false, 'lastcode',            'Status'],
-        'B_Heizungspumpe'           => ['Heizungspumpe',                        VARIABLETYPE_BOOLEAN, '~Switch',           false, 'heatingpump',         'Status'],
+        'B_Heizungspumpe'           => ['Pumpe PC0 WP-Kreis',                        VARIABLETYPE_BOOLEAN, '~Switch',           false, 'heatingpump',         'Status'],
+        'B_PumpePC1'                => ['Pumpe PC1 Heizkreis',                  VARIABLETYPE_BOOLEAN, '~Switch',           false, 'pc1on',               'Status'],
         'B_KompressorAktiv'         => ['WP Kompressor aktiv',                  VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpcompon',            'Status'],
         'B_KompressorAktivitaet'    => ['Kompressoraktivitaet',                 VARIABLETYPE_STRING,  '',                  false, 'hpactivity',          'Status'],
         'B_VierWegeVentil'          => ['4-Wege-Ventil VR4',                   VARIABLETYPE_BOOLEAN,  '~Switch',                  false, 'hp4way|hpvr4',               'Status'],
         'B_Zusatzheizerstatus'      => ['Zusatzheizerstatus',                   VARIABLETYPE_STRING,  '',                  false, 'auxheaterstatus|auxstatus',           'Status'],
         'B_Zusatzheizer'            => ['Zusatzheizer',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'auxheater',           'Status'],
         'B_MischventilZusatz'       => ['Mischventil Zusatzheizer',             VARIABLETYPE_INTEGER, 'BHP.Percent',                  false, 'auxheatmix|auxmixervalve',       'Status'],
-        'B_ModulationHeizpumpe'     => ['Modulation Heizungspumpe',             VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'heatingpumpmod|pumpmod',             'Status'],
+        'B_ModulationHeizpumpe'     => ['Modulation Pumpe PC0',             VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'heatingpumpmod|pumpmod',             'Status'],
         'B_Aussentemperatur'        => ['Aussentemperatur',                     VARIABLETYPE_FLOAT,   '~Temperature',      false, 'outdoortemp',         'Temperaturen'],
-        'B_VorlaufAktuell'          => ['Aktuelle Vorlauftemperatur',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'curflowtemp',         'Temperaturen'],
-        'B_Ruecklauftemperatur'     => ['Ruecklauftemperatur',                  VARIABLETYPE_FLOAT,   '~Temperature',      false, 'rettemp',             'Temperaturen'],
+        'B_VorlaufAktuell'          => ['Vorlauf Heizkreis T0',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'curflowtemp',         'Temperaturen'],
+        'B_Ruecklauftemperatur'     => ['Ruecklauf WP-Kreis TC0',                  VARIABLETYPE_FLOAT,   '~Temperature',      false, 'rettemp',             'Temperaturen'],
         'B_HydrWeiche'              => ['Hydr Weiche',                          VARIABLETYPE_FLOAT,   '~Temperature',      false, 'switchtemp|mixertemp',           'Temperaturen'],
         'B_VorlaufGewaehlt'         => ['Gewaehlte Vorlauftemperatur',          VARIABLETYPE_FLOAT,   '~Temperature',      true,  'selflowtemp',         'Temperaturen'],
         'B_Heiztemperatur'          => ['Heiztemperatur Sollwert',              VARIABLETYPE_FLOAT,   '~Temperature',      true,  'heatingtemp|heattemp',            'Temperaturen'],
         'B_Notfalltemperatur'       => ['Notfalltemperatur',                    VARIABLETYPE_FLOAT,   '~Temperature',      true,  'emergencytemp',       'Temperaturen'],
         'B_Systemdruck'             => ['Systemdruck',                          VARIABLETYPE_FLOAT,   'BHP.Bar',           false, 'syspress|syspressure',         'Temperaturen'],
-        'B_TC0'                     => ['Heizwasser Ruecklauf TC0',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc0|tc0',                 'Kaeltekreis'],
-        'B_TC1'                     => ['Heizwasser Vorlauf TC1',              VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc1|tc1',                 'Kaeltekreis'],
-        'B_TC3'                     => ['Kondensatortemperatur TC3',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc3|tc3',                 'Kaeltekreis'],
+        'B_TC0'                     => ['Waermetraeger Ruecklauf TC0',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc0|tc0',                 'Kaeltekreis'],
+        'B_TC1'                     => ['Waermetraeger Vorlauf TC1',              VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc1|tc1',                 'Kaeltekreis'],
+        'B_TC3'                     => ['Waermetraegerausgang TC3',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptc3|tc3',                 'Kaeltekreis'],
         'B_TR1'                     => ['Kompressortemperatur TR1',             VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr1|tr1',                 'Kaeltekreis'],
         'B_TR3'                     => ['Kaeltemittel fluessig TR3',            VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr3|tr3',                 'Kaeltekreis'],
         'B_TR4'                     => ['Verdampfereingang TR4',                VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hptr4|tr4',                 'Kaeltekreis'],
@@ -47,17 +48,14 @@ class BoschHeatpump extends IPSModuleStrict
         'B_TW1'                     => ['WW Speicher TW1',                       VARIABLETYPE_FLOAT,   '~Temperature',     false, 'hptw1',               'Kaeltekreis'],
         'B_ExpVentilVR0'            => ['Expansionsventil VR0',                  VARIABLETYPE_INTEGER, 'BHP.Percent',      false, 'recvalve',            'Kaeltekreis'],
         'B_ExpVentilVR1'            => ['Expansionsventil VR1',                  VARIABLETYPE_INTEGER, 'BHP.Percent',      false, 'expvalve',            'Kaeltekreis'],
-        'B_SoleIn'                  => ['Sole in Verdampfer',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpbrinein|hpsourcein',          'Kaeltekreis'],
-        'B_SoleAus'                 => ['Sole aus Kondensator',                 VARIABLETYPE_FLOAT,   '~Temperature',      false, 'hpbrineout|hpsourceout',         'Kaeltekreis'],
         'B_Kompressordrehzahl'      => ['Kompressordrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.Percent',           false, 'hpcompspd',           'Kompressor'],
         'B_KompressorZieldrehzahl'  => ['Kompressor Zieldrehzahl',               VARIABLETYPE_INTEGER, 'BHP.Percent',      false, 'hptargetspd',         'Kompressor'],
         'B_Luefterdrehzahl'         => ['Luefterdrehzahl',                       VARIABLETYPE_INTEGER, 'BHP.Percent',      false, 'fanspd',              'Kompressor'],
-        'B_Kompressorleistung'      => ['Kompressorleistung',                   VARIABLETYPE_FLOAT,   'BHP.kW',            false, 'hppower',             'Kompressor'],
-        'B_AktKompressorleistung'   => ['Akt Kompressorleistung',               VARIABLETYPE_INTEGER, 'BHP.Watt',          false, 'hpcurrpower|hpcomppower',         'Kompressor'],
+        'B_Kompressorleistung'      => ['Waermeleistung Kompressor',                   VARIABLETYPE_FLOAT,   'BHP.kW',            false, 'hppower',             'Kompressor'],
+        'B_AktKompressorleistung'   => ['Elektrische Leistung Kompressor',               VARIABLETYPE_INTEGER, 'BHP.Watt',          false, 'hpcurrpower|hpcomppower',         'Kompressor'],
         'B_KompressorStarts'        => ['Gesamtkompressorstarts',               VARIABLETYPE_INTEGER, '',                  false, 'totalcompstarts|hpstarts', 'Kompressor'],
         'B_KompressorStartsHeute'   => ['Kompressorstarts heute',               VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
         'B_KompressorStartsWWHeute' => ['Kompressorstarts heute Warmwasser',    VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
-        'B_Solepumpendrehzahl'      => ['Solepumpendrehzahl',                   VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpbrinepumpspd|hpsourcepumpspd',     'Kompressor'],
         'B_Zirkpumpendrehzahl'      => ['Drehzahl Heizungspumpe PC0',           VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpcircspd|circpumpspd',         'Kompressor'],
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
         'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
@@ -72,22 +70,20 @@ class BoschHeatpump extends IPSModuleStrict
         'B_HeizbetriebStarts'       => ['Heizungsregelungstarts',               VARIABLETYPE_INTEGER, '',                  false, 'heatingstarts|hpheatstarts',        'Betriebszeiten'],
         'B_KuehlbetriebStarts'      => ['Kuehlregelungstarts',                  VARIABLETYPE_INTEGER, '',                  false, 'coolingstarts|hpcoolstarts',        'Betriebszeiten'],
         'B_WWKStartsWP'             => ['WWK Anzahl Starts WP',                 VARIABLETYPE_INTEGER, '',                  false, 'dhw.startshp|hpdhwstarts',         'Betriebszeiten'],
-        'B_BrennerStarts'           => ['Brennerstarts',                        VARIABLETYPE_INTEGER, '',                  false, 'burnstarts',          'Betriebszeiten'],
-        'B_BrennerLaufzeit'         => ['Brennerlaufzeit',                      VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'burnWorkMin',         'Betriebszeiten'],
-        'B_HeizlaufzeitMin'         => ['Heizlaufzeit',                         VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'heatWorkMin',         'Betriebszeiten'],
         'B_GesamtEnergie'           => ['Gesamtenergie Waerme',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgtotal',            'EnergieAbgabe'],
         'B_WWKEnergie'              => ['WWK Energie Waerme',                   VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.nrg|nrgww',               'EnergieAbgabe'],
         'B_HeizenEnergie'           => ['Energie Heizen',                       VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgheat',             'EnergieAbgabe'],
         'B_KuehlenEnergie'          => ['Energie Kuehlen',                      VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgcool',             'EnergieAbgabe'],
-        'B_GesamtVerbrauch'         => ['Gesamtverbrauch Strom',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconstotal|nrgconsumtotal',      'EnergieVerbrauch'],
-        'B_VerbrauchKompressor'     => ['Verbrauch Kompressor',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscomptotal|nrgconsumcomp',       'EnergieVerbrauch'],
-        'B_VerbrauchEHeizer'        => ['Verbrauch E-Heizstab',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'auxelecheatnrgconsheating|nrgconsumeheat',      'EnergieVerbrauch'],
-        'B_VerbrauchKompHeizen'     => ['Verbrauch Kompressor Heizen',          VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscompheating|nrgconsumheat',       'EnergieVerbrauch'],
-        'B_VerbrauchKompKuehlen'    => ['Verbrauch Kompressor Kuehlen',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'nrgconscompcooling|nrgconsumcool',       'EnergieVerbrauch'],
-        'B_VerbrauchKompWWK'        => ['WWK Verbrauch Kompressor',             VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.nrgconscomp|nrgconsumwwcomp',     'EnergieVerbrauch'],
-        'B_VerbrauchEHeizerGesamt'  => ['Verbrauch E-Heizstab gesamt',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'auxelecheatnrgconstotal|nrgconsumeheattotal', 'EnergieVerbrauch'],
-        'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
+        'B_GesamtVerbrauch'         => ['Gesamtverbrauch Strom',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metertotal|nrgconstotal|nrgconsumtotal',      'EnergieVerbrauch'],
+        'B_VerbrauchKompressor'     => ['Verbrauch Kompressor',                 VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metercomp|nrgconscomptotal|nrgconsumcomp',       'EnergieVerbrauch'],
+        'B_VerbrauchEHeizer'        => ['Verbrauch E-Heizstab',                VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metereheatheat|auxelecheatnrgconsheating|nrgconsumeheat',      'EnergieVerbrauch'],
+        'B_VerbrauchKompHeizen'     => ['Verbrauch Kompressor Heizen',          VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'meterheat|nrgconscompheating|nrgconsumheat',       'EnergieVerbrauch'],
+        'B_VerbrauchKompKuehlen'    => ['Verbrauch Kompressor Kuehlen',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metercool|nrgconscompcooling|nrgconsumcool',       'EnergieVerbrauch'],
+        'B_VerbrauchKompWWK'        => ['WWK Verbrauch Kompressor',             VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.meter|dhw.nrgconscomp|nrgconsumwwcomp',     'EnergieVerbrauch'],
+        'B_VerbrauchEHeizerGesamt'  => ['Verbrauch E-Heizstab gesamt',         VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'metereheat|auxelecheatnrgconstotal|nrgconsumeheattotal', 'EnergieVerbrauch'],
+        'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.metereheat|dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
         'B_COP'                     => ['COP berechnet',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
+        'B_COPAktuell'              => ['COP aktuell',                          VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_WWKInternTemp'           => ['WWK interne Temperatur',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp|wwcurtmp',            'Warmwasser'],
         'B_WWKExternTemp'           => ['WWK externe Temperatur TW1',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp2|wwcurtmp2',           'Warmwasser'],
         'B_WWKSolltemperatur'       => ['WWK Solltemperatur',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.settemp|wwsettmp',            'Warmwasser'],
@@ -150,15 +146,9 @@ class BoschHeatpump extends IPSModuleStrict
         'B_VentilKuehlen'           => ['Ventil Pumpe fuer Kuehlen',           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'vpcooling|coolvalve',           'WPSteuerung'],
         'B_Heizband'                => ['Heizband',                             VARIABLETYPE_BOOLEAN, '~Switch',           true,  'heatCable',           'WPSteuerung'],
         'B_VC0Ventil'               => ['VC0 Ventil',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'vc0Valve',            'WPSteuerung'],
-        'B_Hauptpumpe'              => ['Hauptpumpe',                           VARIABLETYPE_BOOLEAN, '~Switch',           true,  'primepump|mainpump',            'WPSteuerung'],
-        'B_ModulationHauptpumpe'    => ['Modulation Hauptpumpe',                VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'primepumpmod|mainpumpmod',         'WPSteuerung'],
         'B_DreiWegeVentil'          => ['3 Wege Ventil',                        VARIABLETYPE_BOOLEAN, '~Switch',           true,  'hp3way|3wayvalve',           'WPSteuerung'],
         'B_ManuelleEnteisung'       => ['Manuelle Enteisung',                   VARIABLETYPE_BOOLEAN, '~Switch',           true,  'manDefrost',          'WPSteuerung'],
-        'B_MaxKesselpumpe'          => ['Maximale Kesselpumpenleistung',        VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'pumpmodmax|pumpmaxpower',        'WPSteuerung'],
-        'B_MinKesselpumpe'          => ['Minimale Kesselpumpenleistung',        VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'pumpmodmin|pumpminpower',        'WPSteuerung'],
         'B_KesselpumpeCharakt'      => ['Charakteristik Kesselpumpe',           VARIABLETYPE_STRING,  '',                  true,  'pumpcharacter|pumpcharact',         'WPSteuerung'],
-        'B_MaxBrennerLeistung'      => ['Max Brennerleistung',                  VARIABLETYPE_INTEGER, 'BHP.Percent',       true,  'selburnpow|burnmaxpower',        'WPSteuerung'],
-        'B_AktuelleBrennerLeist'    => ['Aktuelle Brennerleistung',             VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'curBurnPow',          'WPSteuerung'],
         'B_KondensatwanneHeizung'   => ['Heizung Kondensatwanne EA0',           VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpea0|heatdrainpan|condensdrainheater',  'WPSteuerung'],
         'B_StatusEingang1'          => ['Status Eingang 1',                     VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpin1|in1',                 'Eingaenge'],
         'B_EinstellungEingang1'     => ['Einstellung Eingang 1',                VARIABLETYPE_STRING,  '',                  true,  'hpin1opt|in1set',              'Eingaenge'],
@@ -258,7 +248,11 @@ class BoschHeatpump extends IPSModuleStrict
 
     // MQTT Datenfluss (IP-Symcon MQTT Server / Client)
     private const MQTT_TX = '{043EA491-0325-4ADD-8FC2-A30C8EEB4D3F}';
-    private const REMOVED_IDENTS = ['B_Durchfluss0', 'T_EnergieKostenVerh', 'T_HK1WWVorrang'];
+    private const REMOVED_IDENTS = [
+        'B_Durchfluss0', 'T_EnergieKostenVerh', 'T_HK1WWVorrang',
+        // Luft/Wasser-WP: Sole- und Brennerwerte immer 0, curburnpow doppelt zu hpcompspd
+        'B_SoleIn', 'B_SoleAus', 'B_Solepumpendrehzahl', 'B_BrennerStarts', 'B_BrennerLaufzeit', 'B_HeizlaufzeitMin', 'B_AktuelleBrennerLeist', 'B_MaxBrennerLeistung', 'B_MaxKesselpumpe', 'B_MinKesselpumpe', 'B_Hauptpumpe', 'B_ModulationHauptpumpe',
+    ];
     private const MQTT_SERVER = '{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}';
 
     // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
@@ -574,21 +568,28 @@ class BoschHeatpump extends IPSModuleStrict
         // Feld 4 enthaelt den EMS-ESP-Namen, ggf. mit Ausweichnamen aelterer Firmware: "dhw.seltemp|wwseltemp"
         $keyMap = [];
         foreach ($entities as $ident => $def) {
-            foreach (array_filter(explode('|', $def[4])) as $key) {
-                $keyMap[strtolower($key)] ??= $ident;
+            foreach (array_values(array_filter(explode('|', $def[4]))) as $rank => $key) {
+                $keyMap[strtolower($key)] ??= [$ident, $rank];
             }
         }
         $changed = [];
+        $bestRank = [];
         foreach ($payload as $key => $value) {
-            $ident = $keyMap[strtolower((string) $key)] ?? null;
+            [$ident, $rank] = $keyMap[strtolower((string) $key)] ?? [null, 0];
             if ($ident === null || $value === null || !@$this->GetIDForIdent($ident)) {
                 continue;
             }
+            // z.B. metertotal (2 Nachkommastellen) vor nrgconstotal, wenn beide geliefert werden
+            if (isset($bestRank[$ident]) && $bestRank[$ident] <= $rank) {
+                continue;
+            }
+            $bestRank[$ident] = $rank;
             $this->SetVarValue($ident, $value, $entities[$ident][1], $entities[$ident][2]);
             $changed[] = $ident;
         }
-        if (array_intersect($changed, ['B_Kompressorleistung', 'B_TC0', 'B_TC1', 'B_KompressorAktiv'])) {
-            $changed = array_merge($changed, $this->CalculateFlowPC0());
+        $changed = array_values(array_unique($changed));
+        if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
+            $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
         if (array_intersect($changed, ['B_KompressorStarts', 'B_WWKStartsWP'])) {
             $changed = array_merge($changed, $this->CalculateStartsToday());
@@ -751,24 +752,48 @@ class BoschHeatpump extends IPSModuleStrict
 
     /**
      * PC0 (Waermepumpenkreis bis zum Speicher) hat keinen eigenen Durchflusswert.
-     * Naeherung aus abgegebener Kompressorleistung und Spreizung TC1-TC0:
+     * Naeherung aus abgegebener Kompressorleistung und Spreizung TC3-TC0:
      * l/h = W / (1,163 Wh/(l*K) * K). Nur bei laufendem Kompressor sinnvoll, sonst 0.
      */
     private function CalculateFlowPC0(): array
     {
-        foreach (['B_DurchflussPC0Berechnet', 'B_Kompressorleistung', 'B_TC0', 'B_TC1', 'B_KompressorAktiv'] as $ident) {
+        foreach (['B_DurchflussPC0Berechnet', 'B_Kompressorleistung', 'B_TC0', 'B_KompressorAktiv'] as $ident) {
             if (!@$this->GetIDForIdent($ident)) {
                 return [];
             }
         }
+        // hppower = thermische Leistung (kW). Spreizung wie die Bosch-Regelung: TC3 - TC0, sonst TC1 - TC0
+        $flowSensor = @$this->GetIDForIdent('B_TC3') && (float) $this->GetValue('B_TC3') > 0 ? 'B_TC3' : 'B_TC1';
+        if (!@$this->GetIDForIdent($flowSensor)) {
+            return [];
+        }
         $power = (float) $this->GetValue('B_Kompressorleistung') * 1000;
-        $spread = (float) $this->GetValue('B_TC1') - (float) $this->GetValue('B_TC0');
+        $spread = (float) $this->GetValue($flowSensor) - (float) $this->GetValue('B_TC0');
         $flow = 0.0;
         if ($this->GetValue('B_KompressorAktiv') && $power > 0 && $spread >= 1) {
             $flow = round($power / (1.163 * $spread));
         }
         $this->SetValue('B_DurchflussPC0Berechnet', $flow);
         return ['B_DurchflussPC0Berechnet'];
+    }
+
+    /** Aktueller COP = thermische Leistung (hppower, kW) / elektrische Leistung (hpcurrpower, W). Beim Abtauen 0. */
+    private function CalculateCOPNow(): array
+    {
+        foreach (['B_COPAktuell', 'B_Kompressorleistung', 'B_AktKompressorleistung', 'B_KompressorAktiv'] as $ident) {
+            if (!@$this->GetIDForIdent($ident)) {
+                return [];
+            }
+        }
+        $thermal = (float) $this->GetValue('B_Kompressorleistung') * 1000;
+        $electric = (float) $this->GetValue('B_AktKompressorleistung');
+        $activity = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        $cop = 0.0;
+        if ($this->GetValue('B_KompressorAktiv') && $electric > 50 && $thermal > 0 && !preg_match('/abtau|defrost/', $activity)) {
+            $cop = round($thermal / $electric, 2);
+        }
+        $this->SetValue('B_COPAktuell', $cop);
+        return ['B_COPAktuell'];
     }
 
     private function ScheduleNewDay(): void
@@ -809,12 +834,13 @@ class BoschHeatpump extends IPSModuleStrict
 
     private function CalculateCOP(): void
     {
-        foreach (['B_HeizenEnergie', 'B_WWKEnergie', 'B_GesamtVerbrauch', 'B_COP'] as $ident) {
+        // Jahresarbeitszahl seit Inbetriebnahme: erzeugte Waerme (nrgtotal) / Strom (metertotal), beide inkl. WW, Kuehlen, Heizstab
+        foreach (['B_GesamtEnergie', 'B_GesamtVerbrauch', 'B_COP'] as $ident) {
             if (!@$this->GetIDForIdent($ident)) {
                 return;
             }
         }
-        $heat = $this->GetValue('B_HeizenEnergie') + $this->GetValue('B_WWKEnergie');
+        $heat = (float) $this->GetValue('B_GesamtEnergie');
         $elec = $this->GetValue('B_GesamtVerbrauch');
         if ($elec > 0) {
             $this->SetValue('B_COP', round($heat / $elec, 2));

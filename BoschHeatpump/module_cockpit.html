@@ -305,7 +305,7 @@ function build() {
 
   $('#info').innerHTML = [
     infoCard(IC.flame, 'Heizkreis 1', 'B_VorlaufAktuell', 'Soll <b data-v="T_HK1BerechneteVorlauf"></b>', [
-      kv('Rücklauf', 'B_Ruecklauftemperatur'), kx('Spreizung', 'spread'), kv('WP-Modus', 'T_HK1WPModus'), kv('Sommerbetrieb', 'T_HK1Sommerbetrieb'), kv('Heizungspumpe', 'B_ModulationHeizpumpe')
+      kv('Rücklauf WP', 'B_Ruecklauftemperatur'), kx('Spreizung WP', 'spread'), kv('WP-Modus', 'T_HK1WPModus'), kv('Sommerbetrieb', 'T_HK1Sommerbetrieb'), kv('Heizungspumpe', 'B_ModulationHeizpumpe')
     ]),
     infoCard(IC.drop, 'Warmwasser', 'B_WWKInternTemp', 'Soll <b data-v="B_WWKGewaehltTemp"></b>', [
       kv('Modus', 'T_WWKBetriebsart'), kv('Ladung', 'B_WWKLaden'), kv('Temperatur ok', 'B_WWKTempOK'), kv('Zirkulation', 'T_WWKZirkModus'), kv('Desinfektion', 'T_WWKDesinfektionstag')
@@ -314,7 +314,7 @@ function build() {
       kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss PC0', 'B_DurchflussPC0Berechnet'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
     ]),
     infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
-      kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Starts je Betriebsstunde', 'sph')
+      kx('COP Heizen', 'copH'), kx('COP Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Mittlere Taktlänge', 'sph')
     ])
   ].join('');
 
@@ -450,14 +450,16 @@ function derived() {
   if (val(ROOM) !== undefined && !document.querySelector('#ring:active')) ringDraw(V[ROOM]);
 
   /* Kennzahlen */
-  const spread = has('B_VorlaufAktuell') && has('B_Ruecklauftemperatur') ? V.B_VorlaufAktuell - V.B_Ruecklauftemperatur : null;
+  const vl = val('B_TC3') || val('B_TC1'), spread = vl && val('B_TC0') !== undefined ? vl - val('B_TC0') : null;  // WP-Kreis TC3 - TC0
   setX('spread', spread === null ? '–' : num(spread, 1) + ' K');
-  const copH = ratio(val('B_HeizenEnergie') || 0, val('B_VerbrauchKompHeizen') || 0);
+  const copH = ratio(val('B_HeizenEnergie') || 0, (val('B_VerbrauchKompHeizen') || 0) + (val('B_VerbrauchEHeizer') || 0));
   const copW = ratio(val('B_WWKEnergie') || 0, (val('B_VerbrauchKompWWK') || 0) + (val('B_VerbrauchEHeizerWWK') || 0));
   setX('copH', copH === null ? '–' : num(copH, 2));
   setX('copW', copW === null ? '–' : num(copW, 2));
-  const sph = ratio(val('B_KompressorStarts') || 0, val('B_WPGesamtbetriebszeit') || 0);
-  setX('sph', sph === null ? '–' : num(sph, 2));
+  // mittlere Taktlaenge in h = Kompressor-Laufzeit / Starts (uptimetotal enthaelt Standby)
+  const lz = (val('B_BetriebszeitKompHeizen') || 0) + (val('B_BetriebszeitKompWWK') || 0) + (val('B_BetriebszeitKompKuehlen') || 0);
+  const sph = val('B_KompressorStarts') > 0 && lz > 0 ? lz / val('B_KompressorStarts') : null;
+  setX('sph', sph === null ? '–' : num(sph, 1) + ' h');
 
   hints({spread, copH, sph, pr, wt});
 }
@@ -467,9 +469,9 @@ function hints(k) {
   if (val('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv']);
   if (k.pr !== undefined && k.pr < 1) h.push(['warn', `Systemdruck niedrig <em>· ${fmt('B_Systemdruck')}</em>`]);
   if (k.pr !== undefined && k.pr > 2.5) h.push(['warn', `Systemdruck hoch <em>· ${fmt('B_Systemdruck')}</em>`]);
-  if (k.sph !== null && k.sph > 1.5) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph, 1)} Starts/h</em>`]);
+  if (k.sph !== null && k.sph < 1) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph * 60, 0)} min je Start</em>`]);
   if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
-  if (val('B_HeizenAktiv') && k.spread !== null && (k.spread < 2 || k.spread > 10)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
+  if (val('B_HeizenAktiv') && val('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
   const ws = val('B_WWKGewaehltTemp');
   if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', `COP Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
