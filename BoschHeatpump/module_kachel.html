@@ -232,6 +232,11 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 @media (max-width:520px){ .ab-tab .soll{display:none}
   .ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
+.sp-reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:10px}
+.sp-zahl{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:12px;background:var(--surface-2)}
+.sp-zahl b{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sp-zahl span{font-size:12.5px;color:var(--muted)}
+.track i.oel{background:color-mix(in srgb,var(--warn) 75%,var(--surface-2))}
 .hk-svg{width:100%;display:block;max-height:340px}
 .hk-svg text{font-size:12px;fill:var(--faint);font-variant-numeric:tabular-nums}
 .hk-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:6px}
@@ -268,7 +273,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 <script>
 const INIT = /*BHP_INIT*/null;
 const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
-const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
+const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat',StromExtern:'Externe Zähler',Ersparnis:'Ersparnis'};
 const GLOW = {heat: '255,140,66', dhw: '84,172,255', cool: '72,214,198', frost: '150,190,255', ok: '92,201,143', warn: '240,164,58'};
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
 const ROOM = 'T_HK1GewaehltRaumTemp';
@@ -345,7 +350,8 @@ function kennzahlen() {
   // mittlere Taktlaenge = Kompressor-Laufzeit / Starts (uptimetotal enthaelt Standby, daher nicht)
   const laufzeit = (val('B_BetriebszeitKompHeizen') || 0) + (val('B_BetriebszeitKompWWK') || 0) + (val('B_BetriebszeitKompKuehlen') || 0);
   const takt = val('B_KompressorStarts') > 0 && laufzeit > 0 ? laufzeit / val('B_KompressorStarts') : null;
-  const copJetzt = on('B_KompressorAktiv') && val('B_COPAktuell') > 0 ? val('B_COPAktuell') : null;
+  const copQuelle = V.__sp && V.__sp.quelle === 'extern' && val('X_COPJetztExtern') > 0 ? 'X_COPJetztExtern' : 'B_COPAktuell';
+  const copJetzt = on('B_KompressorAktiv') && val(copQuelle) > 0 ? val(copQuelle) : null;
   return {spread, spreadSoll, copH, copW, copK, takt, copJetzt};
 }
 const WW_MODI = {komfort: ['Komfort', 'B_WWKGewaehltTemp', 'B_WWKKomfortStopp'], eco: ['Eco', 'B_WWKUntereTemp', 'B_WWKEcoStopp'], ecoplus: ['Eco+', 'B_WWKECOPlusTemp', 'B_WWKEcoPlusStopp']};
@@ -451,6 +457,7 @@ function uebersicht() {
   const karten = [
     karte('ef', 'Effizienz', 'COP ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
     karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
+    spKarte(),
     hkKarte(),
     abKarte(),
     karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '')
@@ -721,6 +728,12 @@ function hkTipps(w) {
   if (w.grenze > 17) t.push(['info', 'Heizgrenze recht hoch', 'eine niedrigere Heizgrenze vermeidet Takten in der Übergangszeit (üblich ≈ 15 °C)', null]);
   return t;
 }
+function spKarte() {
+  const sp = V.__sp;
+  if (!sp || !sp.preise) return '';
+  const g = sp.gemessen || {}, wert = g.seit ? g.jahr : (sp.schaetzung ? sp.schaetzung.ersparnis : 0);
+  return karte('sp', 'Ersparnis', num(wert, Math.abs(wert) >= 100 ? 0 : 2) + ' €', g.seit ? 'gegenüber Öl · dieses Jahr' : 'gegenüber Öl · seit Inbetriebnahme', wert > 0 ? GLOW.ok : '', '', false);
+}
 function hkKarte() {
   if (!has(HK.design[0]) || !has(HK.base[0])) return '';
   const soll = val('T_HK1BerechneteVorlauf'), a = val('T_GedaempfteAussen');
@@ -774,8 +787,11 @@ const DETAIL = {
     const bars = daten.map(([n, w, s, c]) => `<div><div class="bar-h"><b>${n}</b><span>COP ${c === null ? '–' : num(c, 2)}</span></div>
       <div class="bar-h"><span>Wärme</span><span>${num(w, 0)} kWh</span></div><div class="track"><i style="width:${w / max * 100}%"></i></div>
       <div class="bar-h" style="margin-top:6px"><span>Strom</span><span>${num(s, 0)} kWh</span></div><div class="track"><i class="strom" style="width:${s / max * 100}%"></i></div></div>`).join('');
-    return rahmen('Effizienz', `COP gesamt ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}`,
-      `<div class="sec"><div class="label">Wärme und Strom</div><div class="bars">${bars}</div></div>` +
+    const ext = has('X_StromInnen') ? sec('Externe Stromzähler', zeile('X_LeistungInnen', {name: 'Leistung Innenmodul'}) + zeile('X_LeistungAussen', {name: 'Leistung Außenmodul'}) +
+        zeile('X_COPJetztExtern', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ gemessene Leistung'}) + zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
+        zeile('X_COPExtern', {name: 'Arbeitszahl', meta: 'seit Beginn der Zählung, inkl. Pumpen und Regelung'}), true) : '';
+    return rahmen('Effizienz', `COP gesamt ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
+      ext + `<div class="sec"><div class="label">Wärme und Strom${has('X_StromInnen') ? ' (Aufteilung laut EMS-ESP)' : ''}</div><div class="bars">${bars}</div></div>` +
       sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'COP gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme'}) + zeile('B_COPAktuell', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ Stromaufnahme'}), true) +
       sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
         zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
@@ -792,6 +808,38 @@ const DETAIL = {
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
       `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser unter Starttemperatur ohne Ladung · COP Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+  },
+  sp() {
+    const sp = V.__sp || {};
+    const eur = v => (v < 0 ? '−' : '') + num(Math.abs(v), Math.abs(v) >= 100 ? 0 : 2) + ' €';
+    if (!sp.preise) return rahmen('Ersparnis', 'noch nicht eingerichtet',
+      `<div class="sec"><div class="muted">In der Instanz unter „Ersparnis gegenüber Ölheizung“ die Variablen für Strom- und Heizölpreis wählen.</div></div>`);
+    const g = sp.gemessen || {}, s = sp.schaetzung, o = sp.optimierung || {};
+    const seit = g.seit ? new Date(g.seit * 1000).toLocaleDateString('de-DE') : null;
+    const groß = (wert, text, gut) => `<div class="sp-zahl"><b style="color:${gut ? 'var(--ok)' : 'var(--fg)'}">${wert}</b><span>${text}</span></div>`;
+    const maxM = Math.max(1, ...(sp.monate || []).map(m => Math.max(m.koel, m.kwp)));
+    const monate = (sp.monate || []).filter(m => m.koel > 0 || m.kwp > 0).map(m => {
+      const [j, mo] = m.m.split('-'), name = new Date(+j, +mo - 1, 1).toLocaleDateString('de-DE', {month: 'short', year: '2-digit'});
+      return `<div><div class="bar-h"><b>${name}</b><span>${eur(m.koel - m.kwp)} gespart</span></div>
+        <div class="bar-h"><span>Öl wäre</span><span>${eur(m.koel)}</span></div><div class="track"><i class="oel" style="width:${m.koel / maxM * 100}%"></i></div>
+        <div class="bar-h" style="margin-top:6px"><span>Strom WP</span><span>${eur(m.kwp)}</span></div><div class="track"><i class="strom" style="width:${m.kwp / maxM * 100}%"></i></div></div>`;
+    }).join('');
+    let opt;
+    if (o.status === 'keine') opt = `<div class="muted">Noch keine Änderung an Heizkurve oder Ventilen. Sobald du etwas änderst, vergleicht das Modul den Heizstrom je Gradtag vorher und nachher.</div>`;
+    else if (o.status === 'basis') opt = `<div class="muted">Für den Vergleich fehlen Heiztage vor der ersten Änderung (${o.basisTage} von 5). Die Messung läuft ab jetzt; ältere Tage kennt das Modul noch nicht.</div>`;
+    else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Tage). Nach der Änderung braucht es noch einige Heiztage (${o.nachherTage} von 3).</div>`;
+    else opt = `<div class="sp-reihe">${groß(eur(o.euro), 'gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0)}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom je Gradtag', o.prozent < 0)}${groß(num(o.kwh, 0) + ' kWh', 'Strom weniger', o.kwh > 0)}</div>
+      <div class="rows">${zeileX('Vorher', num(o.basis, 3) + ' kWh/Kd', o.basisTage + ' Heiztage')}${zeileX('Nachher', num(o.nachher, 3) + ' kWh/Kd', o.nachherTage + ' Heiztage')}</div>`;
+    const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
+    return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
+      `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0)}${groß(eur(g.heute), 'heute', g.heute > 0)}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0)}</div>
+        <div class="rows">${zeileX('Kosten Wärmepumpe', eur(g.kwp), 'Strom × Preis je Viertelstunde')}${zeileX('Kosten mit Öl', eur(g.koel), 'gleiche Wärme ÷ ' + num(sp.eta * 100, 0) + ' % × Ölpreis')}</div></div>` +
+      (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0)}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>
+        <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen.</div></div>` : '') +
+      (monate ? `<div class="sec"><div class="label">Je Monat</div><div class="bars">${monate}</div></div>` : '') +
+      `<div class="sec"><div class="label">Wirkung deiner Optimierungen</div>${opt}<div class="muted hk-hinweis">Witterungsbereinigt: Heizstrom geteilt durch Heizgradtage (20 °C minus Tagesmittel außen). Ohne Warmwasser.</div></div>` +
+      (schritte ? `<div class="sec"><div class="label">Änderungen</div><div class="rows">${schritte}</div></div>` : '') +
+      `<div class="sec"><div class="label">Grundlagen</div><div class="rows">${zeileX('Strompreis jetzt', num(sp.pe * 100, 2) + ' ct/kWh')}${zeileX('Heizöl jetzt', num(sp.po * sp.heizwert, 3) + ' €/l', num(sp.po * 100, 2) + ' ct/kWh')}${zeileX('Nutzungsgrad Ölheizung', num(sp.eta * 100, 0) + ' %')}${zeileX('Strom gemessen mit', sp.quelle === 'extern' ? 'externen Zählern' : 'EMS-ESP')}</div></div>`);
   },
   hc() {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;

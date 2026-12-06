@@ -19,7 +19,29 @@
             "Temperature variable": "Temperaturvariable",
             "Target °C": "Soll °C",
             "Measuring period": "Messdauer",
-            "Restart balancing measurement": "Abgleich-Messung neu starten"
+            "Restart balancing measurement": "Abgleich-Messung neu starten",
+            "External electricity meters": "Externe Stromzähler",
+            "Optional: meters for indoor and outdoor unit (e.g. Shelly 3EM). Several rows per role are added up (e.g. 3 phases of the heater).": "Optional: Zähler für Innen- und Außenmodul (z. B. Shelly 3EM). Mehrere Zeilen je Teil werden addiert (z. B. drei Phasen des Heizstabs).",
+            "Meters": "Zähler",
+            "Name": "Name",
+            "Unit part": "Teil",
+            "Indoor unit": "Innenmodul",
+            "Outdoor unit": "Außenmodul",
+            "Energy counter": "Zählerstand",
+            "Counter unit": "Einheit",
+            "Power (W, optional)": "Leistung (W, optional)",
+            "Electricity for efficiency and savings": "Strom für Effizienz und Ersparnis",
+            "EMS-ESP (heat pump's own calculation)": "EMS-ESP (Berechnung der Wärmepumpe)",
+            "External meters": "Externe Zähler",
+            "Savings compared to oil heating": "Ersparnis gegenüber Ölheizung",
+            "Every 15 minutes the heat produced and the electricity used are valued at the current prices.": "Alle 15 Minuten werden erzeugte Wärme und verbrauchter Strom mit den dann gültigen Preisen bewertet.",
+            "Electricity price variable": "Variable Strompreis",
+            "Unit": "Einheit",
+            "Heating oil price variable": "Variable Heizölpreis",
+            "€/litre": "€/Liter",
+            "ct/litre": "ct/Liter",
+            "Annual efficiency of the old oil heating": "Jahresnutzungsgrad der alten Ölheizung",
+            "Calorific value heating oil": "Heizwert Heizöl"
         }
     }
 }

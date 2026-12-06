@@ -163,6 +163,25 @@ class BoschHeatpump extends IPSModuleStrict
     // =========================================================================
     // Thermostat Entitaeten
     // =========================================================================
+    // =========================================================================
+    // Berechnete Werte: externe Stromzaehler (X_) und Ersparnis (S_)
+    // =========================================================================
+    const CALC_ENTITIES = [
+        'X_StromInnen'        => ['Strom Innenmodul (Zaehler)',          VARIABLETYPE_FLOAT,   'BHP.kWh',     false, '', 'StromExtern'],
+        'X_StromAussen'       => ['Strom Aussenmodul (Zaehler)',         VARIABLETYPE_FLOAT,   'BHP.kWh',     false, '', 'StromExtern'],
+        'X_LeistungInnen'     => ['Leistung Innenmodul',                 VARIABLETYPE_INTEGER, 'BHP.Watt',    false, '', 'StromExtern'],
+        'X_LeistungAussen'    => ['Leistung Aussenmodul',                VARIABLETYPE_INTEGER, 'BHP.Watt',    false, '', 'StromExtern'],
+        'X_COPExtern'         => ['Arbeitszahl (externer Zaehler)',      VARIABLETYPE_FLOAT,   'BHP.COP',     false, '', 'StromExtern'],
+        'X_COPJetztExtern'    => ['COP aktuell (externer Zaehler)',      VARIABLETYPE_FLOAT,   'BHP.COP',     false, '', 'StromExtern'],
+        'S_ErsparnisGesamt'   => ['Ersparnis gegenueber Oel gesamt',     VARIABLETYPE_FLOAT,   'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_ErsparnisJahr'     => ['Ersparnis gegenueber Oel dieses Jahr', VARIABLETYPE_FLOAT,  'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_ErsparnisHeute'    => ['Ersparnis gegenueber Oel heute',      VARIABLETYPE_FLOAT,   'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_KostenWP'          => ['Stromkosten Waermepumpe gesamt',      VARIABLETYPE_FLOAT,   'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_KostenOel'         => ['Kosten mit Oelheizung gesamt',        VARIABLETYPE_FLOAT,   'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_ErsparnisOptimierung' => ['Ersparnis durch Optimierungen',    VARIABLETYPE_FLOAT,   'BHP.Euro',    false, '', 'Ersparnis'],
+        'S_OptimierungProzent'   => ['Heizstrom je Gradtag gegenueber vorher', VARIABLETYPE_FLOAT, 'BHP.ProzentF', false, '', 'Ersparnis'],
+    ];
+
     const THERMOSTAT_ENTITIES = [
         'T_DatumZeit'               => ['Datum Zeit',                           VARIABLETYPE_STRING,  '',                  true,  'datetime',            'System'],
         'T_KorrekturInternTemp'     => ['Korrektur interne Temperatur',         VARIABLETYPE_FLOAT,   'BHP.TempDiff',      true,  'intoffset|inttempcal',          'System'],
@@ -253,6 +272,7 @@ class BoschHeatpump extends IPSModuleStrict
         // Luft/Wasser-WP: Sole- und Brennerwerte immer 0, curburnpow doppelt zu hpcompspd
         'B_SoleIn', 'B_SoleAus', 'B_Solepumpendrehzahl', 'B_BrennerStarts', 'B_BrennerLaufzeit', 'B_HeizlaufzeitMin', 'B_AktuelleBrennerLeist', 'B_MaxBrennerLeistung', 'B_MaxKesselpumpe', 'B_MinKesselpumpe', 'B_Hauptpumpe', 'B_ModulationHauptpumpe',
     ];
+    private const BILANZ_TAKT = 900;          // Sekunden: Energie- und Kostenbilanz (Viertelstunde, passt zu dynamischen Tarifen)
     private const ABGLEICH_TAKT = 600;        // Sekunden zwischen zwei Messungen der Raumtemperaturen
     private const ABGLEICH_EINSCHWINGEN = 6;  // Stunden nach einer Aenderung, die nicht mitgezaehlt werden
     private const ABGLEICH_MAX_ALTER = 3;     // Stunden: aeltere Fuehlerwerte gelten als ausgefallen
@@ -275,6 +295,8 @@ class BoschHeatpump extends IPSModuleStrict
         'BHP.lmin'     => [VARIABLETYPE_FLOAT,   'Drops',       ' l/min', 0,   100,    0.1,  1],
         'BHP.Kmin'     => [VARIABLETYPE_INTEGER, 'Clock',       ' Kmin',  0,   1000,   10,   0],
         'BHP.TempDiff' => [VARIABLETYPE_FLOAT,   'Temperature', ' K',     -20, 20,     0.5,  1],
+        'BHP.Euro'     => [VARIABLETYPE_FLOAT,   'Euro',        ' €',     -99999, 99999, 0.01, 2],
+        'BHP.ProzentF' => [VARIABLETYPE_FLOAT,   'Intensity',   ' %',     -100, 100,   0.1,  1],
     ];
 
     // Name => [[Wert, Text, Farbe], ...]
@@ -317,6 +339,19 @@ class BoschHeatpump extends IPSModuleStrict
         // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …]
         $this->RegisterPropertyString('Rooms', '[]');
         $this->RegisterPropertyInteger('BalanceHours', 48);
+        // Externe Stromzaehler: [{"Name":"…","Role":0|1 (Innen|Aussen),"Energy":id,"Unit":0|1 (kWh|Wh),"Power":id}]
+        $this->RegisterPropertyString('Meters', '[]');
+        $this->RegisterPropertyInteger('PowerSource', 0);          // 0 = EMS-ESP, 1 = externe Zaehler
+        // Ersparnis gegenueber Oelheizung
+        $this->RegisterPropertyInteger('PriceElectricityVar', 0);
+        $this->RegisterPropertyInteger('PriceElectricityUnit', 1);  // 0 = €/kWh, 1 = ct/kWh
+        $this->RegisterPropertyInteger('PriceOilVar', 0);
+        $this->RegisterPropertyInteger('PriceOilUnit', 0);          // 0 = €/Liter, 1 = ct/Liter, 2 = ct/kWh
+        $this->RegisterPropertyFloat('OilEfficiency', 85.0);        // Jahresnutzungsgrad der alten Oelheizung in %
+        $this->RegisterPropertyFloat('OilCalorific', 10.0);         // kWh je Liter Heizoel EL
+        $this->RegisterAttributeString('Bilanz', '{}');
+        $this->RegisterAttributeString('Tage', '{}');
+        $this->RegisterTimer('BilanzTimer', 0, 'BHP_BilanzTick($_IPS[\'TARGET\']);');
         $this->RegisterAttributeString('Abgleich', '{}');
         // Verlauf uebernommener Aenderungen: [{"t":…, "art":"kurve"|"ventil", "raum":…, "var":…, "stufen":…, "text":…}]
         $this->RegisterAttributeString('AbgleichLog', '[]');
@@ -362,6 +397,13 @@ class BoschHeatpump extends IPSModuleStrict
         $position = 0;
         $this->MaintainEntities(self::BOILER_ENTITIES, $this->ReadPropertyBoolean('EnableBoiler'), $position);
         $this->MaintainEntities(self::THERMOSTAT_ENTITIES, $this->ReadPropertyBoolean('EnableThermostat'), $position);
+        $extern = count($this->Zaehler()) > 0;
+        $preise = $this->ReadPropertyInteger('PriceElectricityVar') > 0 && $this->ReadPropertyInteger('PriceOilVar') > 0;
+        foreach (self::CALC_ENTITIES as $ident => [$name, $type, $profile]) {
+            $position++;
+            $this->MaintainVariable($ident, $this->Translate($name), $type, $profile, $position, str_starts_with($ident, 'X_') ? $extern : $preise);
+        }
+        $this->SetTimerInterval('BilanzTimer', self::BILANZ_TAKT * 1000);
 
         // Empfangsfilter: Symcon kann "/" im JSON als "\/" escapen, daher optionaler Backslash
         // EMS-ESP sendet auf <base>/boiler_data, <base>/thermostat_data (verschachtelt)
@@ -456,7 +498,7 @@ class BoschHeatpump extends IPSModuleStrict
     public function GetVisualizationTile(): string
     {
         $meta = [];
-        foreach ([self::BOILER_ENTITIES, self::THERMOSTAT_ENTITIES] as $entities) {
+        foreach ([self::BOILER_ENTITIES, self::THERMOSTAT_ENTITIES, self::CALC_ENTITIES] as $entities) {
             foreach ($entities as $ident => [$name, $type, $profile, $writable, , $category]) {
                 if (!@$this->GetIDForIdent($ident)) {
                     continue;
@@ -475,7 +517,7 @@ class BoschHeatpump extends IPSModuleStrict
         $init = json_encode([
             'meta'     => $meta,
             'profiles' => $profiles,
-            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung()],
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung()],
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $file = match ($this->ReadPropertyInteger('TileDesign')) {
@@ -524,10 +566,6 @@ class BoschHeatpump extends IPSModuleStrict
         $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
         // Heizkurve geaendert -> neue Messrunde (die alten Werte gelten fuer die alte Kurve)
         $kurve = $this->AbgleichKurve();
-        if (isset($data['start'], $data['kurve']) && $data['kurve'] !== $kurve) {
-            // Heizkurve von Hand oder am Thermostat geaendert: im Verlauf vermerken
-            $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (' . str_replace('/', ' / ', $kurve) . ')']);
-        }
         if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve) {
             $data = ['start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
         }
@@ -607,8 +645,8 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $this->AbgleichLog($eintrag);
         if ($eintrag['art'] === 'kurve') {
-            // Kurve schon im Verlauf -> die automatische Erkennung soll sie nicht noch einmal eintragen
-            $this->WriteAttributeString('Abgleich', '{}');
+            // Kurve steht schon im Verlauf -> die automatische Erkennung soll sie nicht noch einmal eintragen
+            $this->KurveMerken();
         }
         $this->AbgleichNeuStarten();
     }
@@ -933,7 +971,7 @@ class BoschHeatpump extends IPSModuleStrict
             $cop = round($thermal / $electric, 2);
         }
         $this->SetValue('B_COPAktuell', $cop);
-        return ['B_COPAktuell'];
+        return array_merge(['B_COPAktuell'], $this->ExternLeistung());
     }
 
     /** Konfigurierte Raeume mit gueltiger Temperaturvariable */
@@ -1052,6 +1090,313 @@ class BoschHeatpump extends IPSModuleStrict
             $result['kurve']['vorschlag'] = sprintf('Auslegungstemperatur %s → %s °C', round($ausl), round($ausl) + $result['kurve']['richtung']);
         }
         return $result;
+    }
+
+    // =========================================================================
+    // Externe Stromzaehler, Bilanz und Ersparnis
+    // =========================================================================
+
+    /** Viertelstuendlich: Energie- und Kostenbilanz fortschreiben */
+    public function BilanzTick(): void
+    {
+        $changed = array_merge($this->ExternStaende(), $this->ExternLeistung());
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        $jetzt = $this->Zaehlerstaende();
+        $heute = date('Y-m-d');
+
+        // Heizkurve geaendert (Thermostat, Kachel, Skript)? -> im Verlauf vermerken
+        $kurve = $this->AbgleichKurve();
+        if (isset($b['kurve']) && $b['kurve'] !== $kurve && !str_contains($kurve, '-')) {
+            $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (Auslegung / Fußpunkt / Anhebung: ' . str_replace('/', ' / ', $kurve) . ')']);
+        }
+        $b['kurve'] = $kurve;
+
+        $letzt = $b['letzt'] ?? null;
+        $b['letzt'] = $jetzt;
+        $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
+        $tag = $tage[$heute] ?? ['wh' => 0.0, 'eh' => 0.0, 'w' => 0.0, 'e' => 0.0, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => 0.0, 'tn' => 0];
+        // Aussentemperatur fuer die Gradtage
+        $aussen = @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : null;
+        if ($aussen !== null) {
+            $tag['ta'] += $aussen;
+            $tag['tn']++;
+        }
+        if ($letzt !== null && $jetzt['heat'] !== null && $jetzt['el'] !== null && $letzt['heat'] !== null && $letzt['el'] !== null) {
+            $d = fn (string $k) => ($jetzt[$k] ?? null) !== null && ($letzt[$k] ?? null) !== null ? $jetzt[$k] - $letzt[$k] : 0.0;
+            $dHeat = $d('heat');
+            $dHeatH = $d('heatH');
+            $dEl = $d('el');
+            // Zaehlertausch, Neustart oder unplausibler Sprung: diese Viertelstunde verwerfen
+            if ($dHeat < 0 || $dEl < 0 || $dHeat > 100 || $dEl > 30) {
+                $this->SendDebug('Bilanz', 'Sprung verworfen: Wärme ' . $dHeat . ' kWh, Strom ' . $dEl . ' kWh', 0);
+            } else {
+                // Strom fuers Kuehlen abziehen (die Oelheizung konnte nicht kuehlen); bei externen Zaehlern anteilig
+                $dElInt = $d('elInt');
+                $faktor = $jetzt['extern'] && $dElInt > 0 ? $dEl / $dElInt : 1.0;
+                $dElVergleich = max(0.0, $dEl - $d('elCool') * $faktor);
+                // Heizstrom (fuer die Wirkung der Optimierungen): interner Anteil Heizen, auf den gemessenen Strom hochgerechnet
+                $dElH = $dElInt > 0 ? $dEl * min(1.0, $d('elIntH') / $dElInt) : ($dHeat > 0 ? $dEl * $dHeatH / $dHeat : 0.0);
+                $pe = $this->PreisStrom();
+                $po = $this->PreisOelJeKWh();
+                $kWP = $pe !== null ? $dElVergleich * $pe : 0.0;
+                $kOel = $po !== null ? $dHeat / max(0.3, $this->ReadPropertyFloat('OilEfficiency') / 100) * $po : 0.0;
+                $tag['w'] += $dHeat;
+                $tag['wh'] += $dHeatH;
+                $tag['e'] += $dElVergleich;
+                $tag['eh'] += $dElH;
+                if ($pe !== null && $po !== null) {
+                    $tag['kwp'] += $kWP;
+                    $tag['koel'] += $kOel;
+                    $b['kwp'] = ($b['kwp'] ?? 0.0) + $kWP;
+                    $b['koel'] = ($b['koel'] ?? 0.0) + $kOel;
+                    $b['seit'] ??= time();
+                }
+            }
+        }
+        $tage[$heute] = $tag;
+        ksort($tage);
+        $tage = array_slice($tage, -800, null, true);
+        $this->WriteAttributeString('Tage', json_encode($tage));
+        $this->WriteAttributeString('Bilanz', json_encode($b));
+
+        if (@$this->GetIDForIdent('S_ErsparnisGesamt')) {
+            $jahr = date('Y');
+            $ej = 0.0;
+            foreach ($tage as $datum => $t) {
+                if (str_starts_with($datum, $jahr)) {
+                    $ej += $t['koel'] - $t['kwp'];
+                }
+            }
+            $this->SetValue('S_KostenWP', round($b['kwp'] ?? 0, 2));
+            $this->SetValue('S_KostenOel', round($b['koel'] ?? 0, 2));
+            $this->SetValue('S_ErsparnisGesamt', round(($b['koel'] ?? 0) - ($b['kwp'] ?? 0), 2));
+            $this->SetValue('S_ErsparnisJahr', round($ej, 2));
+            $this->SetValue('S_ErsparnisHeute', round($tag['koel'] - $tag['kwp'], 2));
+            $opt = $this->Optimierung($tage);
+            $this->SetValue('S_ErsparnisOptimierung', round($opt['euro'] ?? 0, 2));
+            $this->SetValue('S_OptimierungProzent', round($opt['prozent'] ?? 0, 1));
+            $changed = array_merge($changed, ['S_KostenWP', 'S_KostenOel', 'S_ErsparnisGesamt', 'S_ErsparnisJahr', 'S_ErsparnisHeute', 'S_ErsparnisOptimierung', 'S_OptimierungProzent']);
+        }
+        $this->PushValues($changed);
+        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Konfigurierte externe Zaehler mit gueltiger Energievariable */
+    private function Zaehler(): array
+    {
+        $rows = json_decode($this->ReadPropertyString('Meters'), true) ?: [];
+        return array_values(array_filter($rows, static fn ($r): bool => ($r['Energy'] ?? 0) > 0 && IPS_VariableExists((int) $r['Energy'])));
+    }
+
+    /** Summe der Zaehlerstaende je Rolle in kWh: ['innen' => …, 'aussen' => …] (null = keine Zaehler) */
+    private function ExternSummen(): array
+    {
+        $summe = ['innen' => null, 'aussen' => null];
+        foreach ($this->Zaehler() as $z) {
+            $rolle = (int) ($z['Role'] ?? 0) === 1 ? 'aussen' : 'innen';
+            $kwh = (float) GetValue((int) $z['Energy']) * ((int) ($z['Unit'] ?? 0) === 1 ? 0.001 : 1.0);
+            $summe[$rolle] = ($summe[$rolle] ?? 0.0) + $kwh;
+        }
+        return $summe;
+    }
+
+    private function ExternStaende(): array
+    {
+        if (!@$this->GetIDForIdent('X_StromInnen')) {
+            return [];
+        }
+        $s = $this->ExternSummen();
+        $this->SetValue('X_StromInnen', round($s['innen'] ?? 0, 2));
+        $this->SetValue('X_StromAussen', round($s['aussen'] ?? 0, 2));
+        // Arbeitszahl seit Beginn der Zaehlung: Waerme- und Stromzuwachs seit dem ersten Stand
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        $waerme = @$this->GetIDForIdent('B_GesamtEnergie') ? (float) $this->GetValue('B_GesamtEnergie') : null;
+        $strom = ($s['innen'] ?? 0) + ($s['aussen'] ?? 0);
+        if ($waerme !== null && $waerme > 0 && $strom > 0) {
+            if (!isset($b['xstart'])) {
+                $b['xstart'] = ['t' => time(), 'waerme' => $waerme, 'strom' => $strom];
+                $this->WriteAttributeString('Bilanz', json_encode($b));
+            }
+            $dw = $waerme - $b['xstart']['waerme'];
+            $ds = $strom - $b['xstart']['strom'];
+            $this->SetValue('X_COPExtern', $ds > 1 ? round($dw / $ds, 2) : 0.0);
+        }
+        return ['X_StromInnen', 'X_StromAussen', 'X_COPExtern'];
+    }
+
+    /** Leistung der externen Zaehler und daraus der aktuelle COP (thermische Leistung / gemessene Leistung) */
+    private function ExternLeistung(): array
+    {
+        if (!@$this->GetIDForIdent('X_LeistungInnen')) {
+            return [];
+        }
+        $p = ['innen' => null, 'aussen' => null];
+        foreach ($this->Zaehler() as $z) {
+            if (($z['Power'] ?? 0) > 0 && IPS_VariableExists((int) $z['Power'])) {
+                $rolle = (int) ($z['Role'] ?? 0) === 1 ? 'aussen' : 'innen';
+                $p[$rolle] = ($p[$rolle] ?? 0.0) + (float) GetValue((int) $z['Power']);
+            }
+        }
+        if ($p['innen'] === null && $p['aussen'] === null) {
+            return [];
+        }
+        $this->SetValue('X_LeistungInnen', (int) round($p['innen'] ?? 0));
+        $this->SetValue('X_LeistungAussen', (int) round($p['aussen'] ?? 0));
+        $el = ($p['innen'] ?? 0) + ($p['aussen'] ?? 0);
+        $th = @$this->GetIDForIdent('B_Kompressorleistung') ? (float) $this->GetValue('B_Kompressorleistung') * 1000 : 0.0;
+        $akt = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        $an = @$this->GetIDForIdent('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv');
+        $this->SetValue('X_COPJetztExtern', $an && $el > 50 && $th > 0 && !preg_match('/abtau|defrost/', $akt) ? round($th / $el, 2) : 0.0);
+        return ['X_LeistungInnen', 'X_LeistungAussen', 'X_COPJetztExtern'];
+    }
+
+    /** Aktuelle Zaehlerstaende in kWh fuer die Bilanz */
+    private function Zaehlerstaende(): array
+    {
+        $v = fn (string $id) => @$this->GetIDForIdent($id) ? (float) $this->GetValue($id) : null;
+        $heizen = $v('B_HeizenEnergie');
+        $ww = $v('B_WWKEnergie');
+        $elInt = $v('B_GesamtVerbrauch');
+        $elIntH = ($v('B_VerbrauchKompHeizen') ?? 0) + ($v('B_VerbrauchEHeizer') ?? 0);
+        $extern = $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0;
+        $ext = $extern ? $this->ExternSummen() : null;
+        return [
+            't'      => time(),
+            'heat'   => $heizen === null && $ww === null ? null : ($heizen ?? 0) + ($ww ?? 0),   // Waerme Heizen + Warmwasser
+            'heatH'  => $heizen,
+            'el'     => $extern ? ($ext['innen'] ?? 0) + ($ext['aussen'] ?? 0) : $elInt,
+            'elInt'  => $elInt,
+            'elIntH' => $elIntH,
+            'elCool' => $v('B_VerbrauchKompKuehlen') ?? 0.0,
+            'extern' => $extern,
+        ];
+    }
+
+    /** Strompreis in €/kWh aus der gewaehlten Variable */
+    private function PreisStrom(): ?float
+    {
+        $id = $this->ReadPropertyInteger('PriceElectricityVar');
+        if ($id <= 0 || !IPS_VariableExists($id)) {
+            return null;
+        }
+        $p = (float) GetValue($id);
+        return $this->ReadPropertyInteger('PriceElectricityUnit') === 1 ? $p / 100 : $p;
+    }
+
+    /** Oelpreis umgerechnet auf €/kWh Brennstoff */
+    private function PreisOelJeKWh(): ?float
+    {
+        $id = $this->ReadPropertyInteger('PriceOilVar');
+        if ($id <= 0 || !IPS_VariableExists($id)) {
+            return null;
+        }
+        $p = (float) GetValue($id);
+        $hw = max(1.0, $this->ReadPropertyFloat('OilCalorific'));
+        return match ($this->ReadPropertyInteger('PriceOilUnit')) {
+            1       => $p / 100 / $hw,   // ct/Liter
+            2       => $p / 100,         // ct/kWh
+            default => $p / $hw,         // €/Liter
+        };
+    }
+
+    /** Aktuelle Kurve als "gemerkt" eintragen, damit die Bilanz sie nicht noch einmal als Aenderung meldet */
+    private function KurveMerken(): void
+    {
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        $b['kurve'] = $this->AbgleichKurve();
+        $this->WriteAttributeString('Bilanz', json_encode($b));
+    }
+
+    /**
+     * Wirkung der Optimierungen (Abgleich, Heizkurve): Heizstrom je Heizgradtag vor der ersten Aenderung
+     * gegen danach. Gradtage: 20 °C minus Tagesmittel der Aussentemperatur, nur an Heiztagen (unter der Heizgrenze).
+     */
+    private function Optimierung(array $tage): array
+    {
+        $log = json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [];
+        $grenze = @$this->GetIDForIdent('T_HK1Sommertemperatur') ? (float) $this->GetValue('T_HK1Sommertemperatur') : 15.0;
+        $heute = date('Y-m-d');
+        $tageListe = [];
+        foreach ($tage as $datum => $t) {
+            $mittel = $t['tn'] > 0 ? $t['ta'] / $t['tn'] : null;
+            $kd = $mittel !== null && $mittel < $grenze ? 20 - $mittel : 0.0;
+            // nur vollstaendige Heiztage mit nennenswertem Bedarf
+            if ($datum === $heute || $t['tn'] < 80 || $kd < 3 || $t['eh'] <= 0) {
+                continue;
+            }
+            $tageListe[$datum] = ['kd' => $kd, 'eh' => $t['eh'], 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null];
+        }
+        if (!$log) {
+            return ['status' => 'keine', 'tage' => count($tageListe)];
+        }
+        $erste = min(array_column($log, 't'));
+        $ersteTag = date('Y-m-d', $erste);
+        $vorher = array_slice(array_filter($tageListe, static fn ($k) => $k < $ersteTag, ARRAY_FILTER_USE_KEY), -21, null, true);
+        $nachher = array_filter($tageListe, static fn ($k) => $k > $ersteTag, ARRAY_FILTER_USE_KEY);
+        $spez = static fn (array $l): ?float => array_sum(array_column($l, 'kd')) > 0 ? array_sum(array_column($l, 'eh')) / array_sum(array_column($l, 'kd')) : null;
+        $res = ['status' => count($vorher) < 5 ? 'basis' : (count($nachher) < 3 ? 'nachher' : 'fertig'), 'basisTage' => count($vorher), 'nachherTage' => count($nachher),
+            'basis' => $spez($vorher), 'nachher' => $spez($nachher), 'seit' => $erste];
+        if ($res['status'] === 'fertig') {
+            $kwh = 0.0;
+            $euro = 0.0;
+            foreach ($nachher as $t) {
+                $s = $res['basis'] * $t['kd'] - $t['eh'];
+                $kwh += $s;
+                $euro += $s * ($t['preis'] ?? ($this->PreisStrom() ?? 0));
+            }
+            $res['kwh'] = $kwh;
+            $res['euro'] = $euro;
+            $res['prozent'] = ($res['nachher'] / $res['basis'] - 1) * 100;
+        }
+        // Wirkung je Aenderung: Heizstrom je Gradtag zwischen dieser und der naechsten Aenderung
+        usort($log, static fn ($a, $b) => $a['t'] <=> $b['t']);
+        $res['schritte'] = [];
+        foreach ($log as $i => $l) {
+            $von = date('Y-m-d', $l['t']);
+            $bis = isset($log[$i + 1]) ? date('Y-m-d', $log[$i + 1]['t']) : '9999';
+            $abschnitt = array_filter($tageListe, static fn ($k) => $k > $von && $k < $bis, ARRAY_FILTER_USE_KEY);
+            $res['schritte'][] = ['t' => $l['t'], 'text' => $l['text'], 'tage' => count($abschnitt), 'spez' => $spez($abschnitt)];
+        }
+        return $res;
+    }
+
+    private function SparAuswertung(): array
+    {
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
+        $pe = $this->PreisStrom();
+        $po = $this->PreisOelJeKWh();
+        $eta = $this->ReadPropertyFloat('OilEfficiency') / 100;
+        $v = fn (string $id) => @$this->GetIDForIdent($id) ? (float) $this->GetValue($id) : null;
+        $res = ['preise' => $pe !== null && $po !== null, 'pe' => $pe, 'po' => $po, 'eta' => $eta, 'heizwert' => $this->ReadPropertyFloat('OilCalorific'),
+            'quelle' => $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0 ? 'extern' : 'intern'];
+        // Schaetzung seit Inbetriebnahme aus den Lebenszeitzaehlern (mit heutigen Preisen)
+        $w = ($v('B_HeizenEnergie') ?? 0) + ($v('B_WWKEnergie') ?? 0);
+        $s = max(0.0, ($v('B_GesamtVerbrauch') ?? 0) - ($v('B_VerbrauchKompKuehlen') ?? 0));
+        if ($res['preise'] && $w > 0 && $s > 0) {
+            $res['schaetzung'] = ['waerme' => $w, 'strom' => $s, 'oelLiter' => $w / $eta / max(1, $res['heizwert']), 'kostenOel' => $w / $eta * $po, 'kostenWP' => $s * $pe];
+            $res['schaetzung']['ersparnis'] = $res['schaetzung']['kostenOel'] - $res['schaetzung']['kostenWP'];
+        }
+        // gemessen seit Beginn der Bilanz
+        $jahr = date('Y');
+        $monate = [];
+        $ej = 0.0;
+        foreach ($tage as $datum => $t) {
+            $m = substr($datum, 0, 7);
+            $monate[$m] ??= ['m' => $m, 'kwp' => 0.0, 'koel' => 0.0, 'w' => 0.0, 'e' => 0.0];
+            foreach (['kwp', 'koel', 'w', 'e'] as $k) {
+                $monate[$m][$k] += $t[$k];
+            }
+            if (str_starts_with($datum, $jahr)) {
+                $ej += $t['koel'] - $t['kwp'];
+            }
+        }
+        $heute = $tage[date('Y-m-d')] ?? null;
+        $res['gemessen'] = ['seit' => $b['seit'] ?? null, 'kwp' => $b['kwp'] ?? 0.0, 'koel' => $b['koel'] ?? 0.0, 'ersparnis' => ($b['koel'] ?? 0.0) - ($b['kwp'] ?? 0.0),
+            'jahr' => $ej, 'heute' => $heute ? $heute['koel'] - $heute['kwp'] : 0.0];
+        $res['monate'] = array_values(array_slice($monate, -12));
+        $res['optimierung'] = $this->Optimierung($tage);
+        return $res;
     }
 
     private function ScheduleNewDay(): void

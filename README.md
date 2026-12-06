@@ -64,13 +64,17 @@ Räume mit einer vorhandenen Temperaturvariable und dem gewünschten Sollwert ei
 
 Vorschläge lassen sich in der Kachel übernehmen: „Übernehmen“ sendet die vorgeschlagene Auslegungstemperatur an die Anlage, „Erledigt – gedrosselt“ vermerkt ein von Hand gedrosseltes Ventil. Beides wird mit Datum im Verlauf gespeichert, danach beginnt die Messung neu. Offene Vorschläge der letzten Runde bleiben bis zur Erledigung sichtbar. Thermostatköpfe sollten dabei ganz offen sein oder fehlen.
 
+__Externe Stromzähler__ (aufklappbarer Bereich): Zähler für Innen- und Außenmodul, z. B. ein Shelly 3EM. Je Zeile Teil (Innen-/Außenmodul), Zählerstand (kWh oder Wh) und optional Leistung (W); mehrere Zeilen je Teil werden addiert. Mit „Strom für Effizienz und Ersparnis: Externe Zähler“ rechnen COP, Arbeitszahl und Ersparnis mit den gemessenen Werten statt mit der Berechnung der Wärmepumpe.
+
+__Ersparnis gegenüber Ölheizung__ (aufklappbarer Bereich): Variablen für Strom- und Heizölpreis (Einheit wählbar), Jahresnutzungsgrad der alten Ölheizung und Heizwert. Alle 15 Minuten werden erzeugte Wärme (Heizen und Warmwasser) und verbrauchter Strom mit den dann gültigen Preisen bewertet – auch für dynamische Stromtarife. Zusätzlich vergleicht das Modul den Heizstrom je Heizgradtag vor und nach Änderungen an Heizkurve und Ventilen (witterungsbereinigt) und zeigt die so gesparten kWh und Euro.
+
 ### 5. Statusvariablen und Profile
 
 Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermostat). Profile beginnen mit `BHP.`.
 
 ### 6. Visualisierung
 
-Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Heizkurve und hydraulischen Abgleich.
+Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Ersparnis, Heizkurve und hydraulischen Abgleich.
 
 Die Ansicht __Heizkurve__ zeigt die Regelungsart (außentemperaturgeführt, mit Fußpunkt und Komfortpunkt, einzelraumgeführt) und die Kurve (Vorlauf über Außentemperatur) mit Mindest-/Höchst-Vorlauf, Heizgrenze und aktuellem Betriebspunkt. Änderungen werden zuerst als Entwurf gestrichelt angezeigt, mit ihrer Wirkung auf den Vorlauf und den Stromverbrauch (ca. 2,5 % je Kelvin), und erst mit „Übernehmen“ an die Anlage gesendet. Eine Einstellhilfe weist auf abgeschnittene Kurven, hohe Vorlauftemperaturen und Empfehlungen aus dem Abgleich hin.
 

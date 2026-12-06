@@ -103,6 +103,188 @@
                     "maximum": 336
                 }
             ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "External electricity meters",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Optional: meters for indoor and outdoor unit (e.g. Shelly 3EM). Several rows per role are added up (e.g. 3 phases of the heater)."
+                },
+                {
+                    "type": "List",
+                    "name": "Meters",
+                    "caption": "Meters",
+                    "rowCount": 6,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Name",
+                            "name": "Name",
+                            "width": "160px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Unit part",
+                            "name": "Role",
+                            "width": "130px",
+                            "add": 0,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Indoor unit",
+                                        "value": 0
+                                    },
+                                    {
+                                        "caption": "Outdoor unit",
+                                        "value": 1
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "caption": "Energy counter",
+                            "name": "Energy",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "caption": "Counter unit",
+                            "name": "Unit",
+                            "width": "100px",
+                            "add": 0,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "kWh",
+                                        "value": 0
+                                    },
+                                    {
+                                        "caption": "Wh",
+                                        "value": 1
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "caption": "Power (W, optional)",
+                            "name": "Power",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "Select",
+                    "name": "PowerSource",
+                    "caption": "Electricity for efficiency and savings",
+                    "options": [
+                        {
+                            "caption": "EMS-ESP (heat pump's own calculation)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "External meters",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Savings compared to oil heating",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Every 15 minutes the heat produced and the electricity used are valued at the current prices."
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectVariable",
+                            "name": "PriceElectricityVar",
+                            "caption": "Electricity price variable"
+                        },
+                        {
+                            "type": "Select",
+                            "name": "PriceElectricityUnit",
+                            "caption": "Unit",
+                            "options": [
+                                {
+                                    "caption": "€/kWh",
+                                    "value": 0
+                                },
+                                {
+                                    "caption": "ct/kWh",
+                                    "value": 1
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectVariable",
+                            "name": "PriceOilVar",
+                            "caption": "Heating oil price variable"
+                        },
+                        {
+                            "type": "Select",
+                            "name": "PriceOilUnit",
+                            "caption": "Unit",
+                            "options": [
+                                {
+                                    "caption": "€/litre",
+                                    "value": 0
+                                },
+                                {
+                                    "caption": "ct/litre",
+                                    "value": 1
+                                },
+                                {
+                                    "caption": "ct/kWh",
+                                    "value": 2
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "OilEfficiency",
+                    "caption": "Annual efficiency of the old oil heating",
+                    "suffix": "%",
+                    "digits": 0,
+                    "minimum": 50,
+                    "maximum": 105
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "OilCalorific",
+                    "caption": "Calorific value heating oil",
+                    "suffix": "kWh/l",
+                    "digits": 1,
+                    "minimum": 8,
+                    "maximum": 12
+                }
+            ]
         }
     ],
     "actions": [
