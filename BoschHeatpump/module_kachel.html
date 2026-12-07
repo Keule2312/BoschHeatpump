@@ -184,6 +184,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .tag{font-size:9.5px;font-weight:700;letter-spacing:.08em}
 .anlage .boden{stroke:var(--line)}
 .anlage .wall{fill:var(--surface-2);fill-opacity:.5;stroke:var(--line);stroke-width:1.2}
+.anlage .fuss{fill:var(--line)}
 .anlage .unit,.anlage .tank{fill:var(--surface-2);stroke:var(--line);stroke-width:1.2}
 .anlage .fanring{fill:var(--bg);fill-opacity:.5;stroke:var(--line)}
 .anlage .fan path{fill:color-mix(in srgb,var(--fg) 8%,transparent);stroke:var(--muted);stroke-width:1.8;stroke-linejoin:round}
@@ -269,21 +270,23 @@ button.sp-zahl.offen{border-color:var(--accent)}
 .anlage #symWanne.an path{stroke:var(--heat)}
 /* Schmale Kachel: Kältekreis-Messwerte ausblenden, der Kreis selbst (mit Leistung in der Mitte) bleibt */
 @media (max-width:600px){ .anlage .kk{display:none} }
-/* Handy: die Grafik wird auf ca. die Haelfte verkleinert – Kleintext waere nur 5–6 px gross. Stattdessen bleibt die Grafik
-   als Bild, die Werte stehen lesbar in einer Leiste darunter (antippbar, oeffnet die passende Ansicht). */
-.anlage-werte{display:none}
+/* Handy: die Grafik wird auf rund die Haelfte verkleinert – Schrift darin etwas groesser, damit sie lesbar bleibt */
 @media (max-width:600px){
-  .anlage{flex-direction:column;gap:8px;padding:8px}
-  .anlage svg .lbl,.anlage svg .val,.anlage svg .tag,.anlage svg .tankv,.anlage svg .sym,.anlage svg .big{display:none}
-  .anlage .pipe{stroke-width:6}
-  .anlage-werte{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .aw{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 9px;border:0;border-radius:10px;background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;cursor:pointer;min-height:48px}
-  .aw span{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .aw b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .aw.warnung b{color:var(--warn)}
-  .aw.breit{grid-column:span 2}
+  .anlage{padding:6px}
+  .anlage .lbl{font-size:14px;letter-spacing:.04em}
+  .anlage .val{font-size:20px}
+  .anlage .val.gross{font-size:22px}
+  .anlage .tankv{font-size:21px}
+  .anlage .big{font-size:42px}
+  .anlage .kkp{font-size:22px}
+  .anlage #sKkD{display:none}
+  /* groessere Schrift braucht mehr Abstand zwischen Beschriftung und Wert (Angaben in Grafik-Einheiten) */
+  .anlage svg text.lbl{transform:translateY(-6px)}
+  .anlage svg text.big{transform:translateY(8px)}
+  .anlage svg #sFrost{transform:translateY(14px)}
+  .anlage svg .vlTxt{transform:translateY(-12px)}
+  .anlage svg .rlTxt{transform:translateY(14px)}
 }
-@media (max-width:360px){ .anlage-werte{grid-template-columns:repeat(2,minmax(0,1fr))} .aw.breit,.aw:last-child{grid-column:span 2} }
 @media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
 [hidden]{display:none!important}
 @media (max-width:520px){ .ctl{grid-template-columns:1fr 70px}.ctl > span{grid-column:1/-1} .rgrid{grid-template-columns:1fr 1fr;gap:8px} .scroll{padding:46px 12px 16px} }
@@ -524,7 +527,8 @@ function aussengeraet() {
   const hi = 'M165 246 H210 V124 H168', lo = 'M142 124 H100 V246 H145';
   const punkte = (pfad, n, dur, cls) => Array.from({length: n}, (_, i) =>
     `<circle r="2.4" class="${cls}"><animateMotion dur="${dur}s" begin="-${(dur / n * i).toFixed(2)}s" repeatCount="indefinite" path="${pfad}"/></circle>`).join('');
-  return `<g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
+  return `<g transform="translate(250 238) scale(.85) translate(-250 -238)"><g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
+    <rect class="unit fuss" x="36" y="286" width="22" height="10" rx="2"/><rect class="unit fuss" x="202" y="286" width="22" height="10" rx="2"/>
     <rect class="unit" x="10" y="88" width="240" height="202" rx="16"/>
     <g class="sym" id="symSilent" transform="translate(22 96)"><title>Silentmodus</title><path d="M10 7.5A5 5 0 0 1 4.5 2 5 5 0 1 0 10 7.5z"/></g>
     <g class="sym" id="symAbtau" transform="translate(40 96)"><title>Abtauen</title><path d="M6 0.5v11M1.2 3.2l9.6 5.6M1.2 8.8l9.6-5.6"/></g>
@@ -559,18 +563,18 @@ function aussengeraet() {
     ${kkWert('B_TR5', 96, 268, 'SG', 'start', 'Saugseite')}
     ${kkWert('B_TR6', 214, 268, 'HG', 'end', 'Heißgas')}
     ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
-  </g>
-  <text x="130" y="306" text-anchor="middle" class="lbl" id="sUnitL">–</text>`;
+  </g></g>
+  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL">–</text>`;
 }
 const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
   <svg viewBox="0 0 680 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
     <defs>
       <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
       <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
-      <clipPath id="cTank"><rect x="495" y="150" width="44" height="120" rx="17"/></clipPath>
+      <clipPath id="cTank"><rect x="511" y="128" width="50" height="142" rx="19"/></clipPath>
       <path id="pSupR" d="M170 232 H300 V222 H322"/><path id="pRetR" d="M418 256 H440 V284 H292 V244 H170"/>
       <path id="pSupF" d="M170 232 H282 V272 H470"/><path id="pRetF" d="M470 280 H292 V244 H170"/>
-      <path id="pWW" d="M170 232 H262 V186 H495"/>
+      <path id="pWW" d="M170 232 H262 V186 H511"/>
     </defs>
     <text class="lbl" x="20" y="28">Außen</text>
     <rect x="8" y="26" width="160" height="46" rx="8" data-geh="au" style="fill:transparent"><title>Außen öffnen</title></rect>
@@ -580,13 +584,13 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text>
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
     <g transform="translate(80 0)">
-    <path class="wall" d="M232 132 L404 56 L578 132"/>
-    <rect class="wall" x="242" y="126" width="324" height="164" rx="4"/>
-    <text class="lbl" x="262" y="150">Raum · Soll</text>
-    <text class="val gross" x="262" y="168" data-sv="T_HK1GewaehltRaumTemp">–</text>
-    <text class="lbl" x="372" y="150">Systemdruck</text>
-    <text class="val gross" x="372" y="168" id="sPress" data-sv="B_Systemdruck">–</text>
-    <path class="pipe" id="sWWPipe" d="M262 232 V186 H495"/>
+    <path class="wall" d="M226 104 L412 18 L598 104"/>
+    <rect class="wall" x="236" y="98" width="352" height="192" rx="4"/>
+    <text class="lbl" x="256" y="124">Raum · Soll</text>
+    <text class="val gross" x="256" y="146" data-sv="T_HK1GewaehltRaumTemp">–</text>
+    <text class="lbl" x="372" y="124">Systemdruck</text>
+    <text class="val gross" x="372" y="146" id="sPress" data-sv="B_Systemdruck">–</text>
+    <path class="pipe" id="sWWPipe" d="M262 232 V186 H511"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
     <g id="sHkRad">
@@ -624,29 +628,19 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
     </g>
-    <text class="lbl" x="184" y="212">Vorlauf</text><text class="val" x="184" y="226" data-sv="B_VorlaufAktuell">–</text>
-    <text class="lbl" x="184" y="262">Rücklauf WP</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text>
+    <g class="vlTxt"><text class="lbl" x="184" y="212">Vorlauf</text><text class="val" x="184" y="226" data-sv="B_VorlaufAktuell">–</text></g>
+    <g class="rlTxt"><text class="lbl" x="184" y="262">Rücklauf WP</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text></g>
     <text class="lbl" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
-    <rect x="476" y="128" width="82" height="180" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
-    <rect class="tank" data-geh="ww" x="494" y="149" width="46" height="122" rx="18"/>
+    <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
+    <rect class="tank" data-geh="ww" x="510" y="127" width="52" height="144" rx="20"/>
     <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M470 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 V200 H470 Z"/></g></g>
-    <text x="517" y="140" text-anchor="middle" class="lbl">Speicher</text>
-    <text x="517" y="216" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
-    <text x="517" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
+    <text x="536" y="120" text-anchor="middle" class="lbl">Speicher</text>
+    <text x="536" y="206" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
+    <text x="536" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
     </g>
     <!-- Außengerät mit Kältekreis (antippen öffnet „Wärmepumpe“) -->
     ${aussengeraet()}
-  </svg>
-  <div class="anlage-werte">
-    <button class="aw breit" data-geh="wp"><span id="sAwKL">Kompressor</span><b id="sAwK">–</b></button>
-    <button class="aw" data-geh="au"><span>Außen</span><b data-sv="B_Aussentemperatur">–</b></button>
-    <button class="aw" data-geh="hk"><span>Vorlauf</span><b data-sv="B_VorlaufAktuell">–</b></button>
-    <button class="aw" data-geh="hk"><span>Rücklauf WP</span><b data-sv="B_Ruecklauftemperatur">–</b></button>
-    <button class="aw" data-geh="ww"><span>Speicher</span><b data-sv="B_WWKInternTemp">–</b></button>
-    <button class="aw" data-geh="hk"><span>Raum-Soll</span><b data-sv="T_HK1GewaehltRaumTemp">–</b></button>
-    <button class="aw" data-geh="wp"><span>Spreizung WP</span><b id="sAwS">–</b></button>
-    <button class="aw" id="sAwP" data-geh="wp"><span>Systemdruck</span><b data-sv="B_Systemdruck">–</b></button>
-  </div></div></div>`;
+  </svg></div></div>`;
 
 function szeneAktualisieren() {
   const s = document.getElementById('anlage'); if (!s) return;
@@ -686,13 +680,9 @@ function szeneAktualisieren() {
   q('#sPress').classList.toggle('warnung', pr !== undefined && (pr < 1 || pr > 2.5));
   const k = kennzahlen();
   q('#sSpread').textContent = k.spread === null ? '–' : num(k.spread, 1) + ' K';
-  q('#sAwS').textContent = k.spread === null ? '–' : num(k.spread, 1) + ' K';
-  s.querySelector('svg').setAttribute('viewBox', window.matchMedia('(max-width:600px)').matches ? '0 50 680 262' : '0 0 680 320');
-  q('#sAwK').textContent = q('#sKkP').textContent + (q('#sKkD').textContent ? ' · ' + q('#sKkD').textContent : '');
-  q('#sAwKL').textContent = q('#sUnitL').textContent || 'Kompressor';
-  q('#sAwP').classList.toggle('warnung', pr !== undefined && (pr < 1 || pr > 2.5));
+
   const wt = val('B_WWKInternTemp');
-  if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 120}px)`;
+  if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 142}px)`;
 }
 
 function rahmen(titel, unter, inhalt) {
