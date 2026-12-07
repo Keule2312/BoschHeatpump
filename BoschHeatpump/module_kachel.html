@@ -721,12 +721,26 @@ function szDaten() {
   }
   return d;
 }
-// Wirkung einer neuen Spreizung bei gleichem Ruecklauf TC0 und gleicher Leistung (Carnot, mittlere Senkentemperatur)
+/*
+ * Wirkung einer neuen Spreizung. Die WP regelt auf den benoetigten Vorlauf T0 – TC3 kann daher nur um den Teil der
+ * gemessenen Beimischung (TC3 - T0) sinken, der durch den hoeheren Durchfluss PC0 wegfaellt (Anteil des Bypass-Stroms
+ * q1 - q0, den PC0 zusaetzlich uebernimmt). Kompressor: Carnot-COP ueber die Verfluessigung (ca. TC3 + 3 K) und die
+ * Verdampfung (ca. Aussenluft - 6 K) bei gleichem Guetegrad. Pumpe PC0: Affinitaetsgesetze (Durchfluss ~ Drehzahl,
+ * Leistung ~ Drehzahl^3), Leistungsbereich der Pumpe laut Bosch-Doku ca. 4–75 W. Alles Abschaetzungen.
+ */
 function szWirkung(d, neu) {
-  const aussen = Number(val('B_Aussentemperatur') ?? 5);
-  const cop = s => { const ts = d.tc0 + s / 2 + 273.15, tq = aussen + 273.15; return ts / Math.max(5, ts - tq); };
-  return {strom: (cop(d.ist) / cop(neu) - 1) * 100, tc3: d.tc0 + neu, q0: d.p / (1.154 * neu)};
+  const aussen = Number(val('B_Aussentemperatur') ?? 5), q0neu = d.p / (1.154 * neu);
+  const anteil = d.q1 > d.q0 ? Math.min(1, Math.max(0, (q0neu - d.q0) / (d.q1 - d.q0))) : 0;
+  const dTc3 = -Math.max(0, d.mischung ?? 0) * anteil;
+  const cop = tc3 => { const tk = tc3 + 3 + 273.15, tv = aussen - 6 + 273.15; return tk / Math.max(5, tk - tv); };
+  const kompressor = (cop(d.tc3) / cop(d.tc3 + dTc3) - 1) * 100;
+  const pumpe = s => 4 + 71 * Math.pow(Math.min(100, s) / 100, 3);
+  const spd = val('B_Zirkpumpendrehzahl'), pel = val('B_AktKompressorleistung') || (val('X_LeistungAussen') ?? 0);
+  const dPumpe = spd > 0 ? pumpe(spd * q0neu / d.q0) - pumpe(spd) : null;
+  const netto = pel > 0 && dPumpe !== null ? kompressor + dPumpe / pel * 100 : kompressor;
+  return {q0: q0neu, tc3: d.tc3 + dTc3, dTc3, kompressor, dPumpe, netto, mitPumpe: pel > 0 && dPumpe !== null};
 }
+const szText = w => `PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C (${num(Math.abs(w.dTc3), 1)} K tiefer durch weniger Beimischung) · Kompressor ${w.kompressor <= 0 ? '−' : '+'}${num(Math.abs(w.kompressor), 1)} %${w.dPumpe !== null ? ' · Pumpe ' + (w.dPumpe >= 0 ? '+' : '−') + num(Math.abs(w.dPumpe), 0) + ' W' : ''}${w.mitPumpe ? ' · netto ' + (w.netto <= 0 ? '−' : '+') + num(Math.abs(w.netto), 1) + ' %' : ''}`;
 function szAssistent() {
   if (!has('B_TempDiffHeizen')) return '';
   const d = szDaten(), soll = szEntwurf ?? d.soll;
@@ -744,8 +758,11 @@ function szAssistent() {
     if (d.amMinimum) inhalt += `<div class="hinweis info"><b>Pumpe am Minimum</b><span>Soll ${num(d.soll, 1)} K, erreicht werden nur ${num(d.ist, 1)} K${has('B_Zirkpumpendrehzahl') ? ' bei ' + esc(fmt('B_Zirkpumpendrehzahl')) + ' Drehzahl PC0' : ''}. PC0 fördert schon so wenig wie möglich – ein Soll über ${num(d.ist, 1)} K hat keine Wirkung.</span><span class="muted"></span></div>`;
     if (d.vorschlag !== undefined) {
       const w = szWirkung(d, d.vorschlag);
-      inhalt += `<div class="hinweis info"><b>Vorschlag</b><span>${esc(d.grund)} Nächster Schritt: <b>${num(d.vorschlag, 1)} K</b>${Math.abs(d.vorschlag - d.ziel) > 0.25 ? ' (Ziel etwa ' + num(d.ziel, 1) + ' K, in Schritten)' : ''}.</span>
-        <span class="muted">PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C · ${w.strom < 0 ? 'ca. ' + num(-w.strom, 1) + ' % weniger' : 'ca. ' + num(w.strom, 1) + ' % mehr'} Strom</span>
+      // ehrlich bleiben: lohnt es sich energetisch ueberhaupt?
+      const kaum = w.mitPumpe && w.netto > -0.5 && d.verhaeltnis < 1;
+      if (kaum) inhalt += `<div class="hinweis ok"><b>Lohnt kaum</b><span>Die Beimischung ist mit ${num(Math.max(0, d.mischung ?? 0), 1)} K klein – der Gewinn am Kompressor wird vom Mehrverbrauch der Pumpe weitgehend aufgezehrt (netto ${w.netto <= 0 ? '−' : '+'}${num(Math.abs(w.netto), 1)} %). Ändern lohnt sich vor allem, wenn die Wärmepumpe taktet oder den Vorlauf nicht erreicht.</span><span class="muted"></span></div>`;
+      inhalt += `<div class="hinweis info"><b>${kaum ? 'Möglich' : 'Vorschlag'}</b><span>${esc(d.grund)} Nächster Schritt: <b>${num(d.vorschlag, 1)} K</b>${Math.abs(d.vorschlag - d.ziel) > 0.25 ? ' (Ziel etwa ' + num(d.ziel, 1) + ' K, in Schritten)' : ''}.</span>
+        <span class="muted">${szText(w)}</span>
         <button class="chip" data-szvorschlag="${d.vorschlag}">als Entwurf</button></div>`;
     } else {
       inhalt += `<div class="hinweis ok"><b>Passt</b><span>WP-Kreis und Heizkreis fördern etwa gleich viel.</span><span class="muted"></span></div>`;
@@ -754,10 +771,10 @@ function szAssistent() {
   const geaendert = szEntwurf !== null && Math.abs(szEntwurf - d.soll) >= 0.05;
   const steller = `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">Spreizung Heizen (Soll)</div><div class="meta">${geaendert ? 'Entwurf · bisher ' + num(d.soll, 1) + ' K' : 'Bosch-Standard 7,5 K Heizkörper / 4,5 K Fußboden'}</div></div>
     <span class="step"><button data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${num(soll, 1)} K</output><button data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span></div>`;
-  const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.strom <= 0 ? 'ok' : 'info'}"><b>Wirkung</b><span>PC0 ≈ ${num(w.q0, 0)} l/h (PC1 ${num(d.q1, 0)} l/h) · TC3 ≈ ${num(w.tc3, 1)} °C</span><span class="muted">${w.strom < 0 ? 'ca. ' + num(-w.strom, 1) + ' % weniger' : 'ca. ' + num(w.strom, 1) + ' % mehr'} Strom, zzgl. Pumpe</span></div>`; })() : '';
+  const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.netto <= 0 ? 'ok' : 'info'}"><b>Wirkung (Schätzung)</b><span>${szText(w)}</span><span class="muted">PC1 ${num(d.q1, 0)} l/h</span></div>`; })() : '';
   const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
   return `<div class="sec"><div class="label">Spreizungs-Assistent</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
-    <div class="muted hk-hinweis">In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
+    <div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
 }
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
 const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});
