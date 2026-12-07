@@ -84,6 +84,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.metereheat|dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
         'B_COP'                     => ['Arbeitszahl gesamt',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_COPAktuell'              => ['COP aktuell',                          VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
+        'B_COPStunde'               => ['COP letzte Stunde',                    VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_WWKInternTemp'           => ['WWK interne Temperatur',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp|wwcurtmp',            'Warmwasser'],
         'B_WWKExternTemp'           => ['WWK externe Temperatur TW1',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp2|wwcurtmp2',           'Warmwasser'],
         'B_WWKSolltemperatur'       => ['WWK Solltemperatur',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.settemp|wwsettmp',            'Warmwasser'],
@@ -826,6 +827,7 @@ class BoschHeatpump extends IPSModuleStrict
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
             $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
+        $changed = array_merge($changed, $this->CalculateCOPStunde());
         if (array_intersect($changed, ['B_KompressorStarts', 'B_WWKStartsWP'])) {
             $changed = array_merge($changed, $this->CalculateStartsToday());
         }
@@ -1064,6 +1066,73 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $this->SetValue('B_COPAktuell', $cop);
         return array_merge(['B_COPAktuell'], $this->ExternLeistung());
+    }
+
+    /**
+     * COP der letzten Stunde aus Zaehlerstaenden statt aus Momentanwerten: EMS-ESP meldet die Waermeleistung (hppower)
+     * nur in ganzen kW, der Momentan-COP schwankt dadurch um bis zu ±25 %. Waerme: Waermezaehler (0,01 kWh).
+     * Strom: externe Zaehler (Innen- + Aussenmodul), sonst die ueber die Zeit aufsummierte Stromaufnahme des Kompressors.
+     * Abtauen, Anlauf und Pausen sind ehrlich enthalten. 0 = zu wenig Betrieb in der Stunde.
+     */
+    private function CalculateCOPStunde(): array
+    {
+        if (!$this->Hat('B_COPStunde')) {
+            return [];
+        }
+        $jetzt = time();
+        $heat = $this->Hat('B_GesamtEnergie') ? (float) $this->GetValue('B_GesamtEnergie')
+            : ($this->Hat('B_HeizenEnergie') ? (float) $this->GetValue('B_HeizenEnergie') + ($this->Hat('B_WWKEnergie') ? (float) $this->GetValue('B_WWKEnergie') : 0.0) : null);
+        if ($heat === null || $heat <= 0) {
+            return [];
+        }
+        // Strom: externe Zaehler oder Integral der Kompressor-Stromaufnahme (W -> kWh)
+        $integ = json_decode($this->GetBuffer('COPIntegral'), true) ?: ['t' => $jetzt, 'p' => 0.0, 'e' => 0.0];
+        $p = $this->Hat('B_AktKompressorleistung') ? max(0.0, (float) $this->GetValue('B_AktKompressorleistung')) : 0.0;
+        $dt = min(300, max(0, $jetzt - (int) $integ['t']));   // Luecken > 5 min nicht hochrechnen
+        $integ = ['t' => $jetzt, 'p' => $p, 'e' => (float) $integ['e'] + ($integ['p'] + $p) / 2 * $dt / 3600000];
+        $this->SetBuffer('COPIntegral', json_encode($integ));
+        $extern = $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0;
+        if ($extern) {
+            $x = $this->ExternSummen();
+            $el = ($x['innen'] ?? 0.0) + ($x['aussen'] ?? 0.0);
+        } else {
+            $el = $integ['e'];
+        }
+        // Stuetzstellen hoechstens jede Minute, 75 Minuten aufheben
+        $verlauf = json_decode($this->GetBuffer('COPVerlauf'), true) ?: [];
+        if (($verlauf[0]['x'] ?? $extern) !== $extern) {
+            $verlauf = [];   // Stromquelle umgestellt
+        }
+        $letzte = end($verlauf);
+        if (!$letzte || $jetzt - $letzte['t'] >= 60) {
+            $verlauf[] = ['t' => $jetzt, 'w' => $heat, 'e' => $el, 'x' => $extern];
+        }
+        $verlauf = array_values(array_filter($verlauf, static fn ($v) => $jetzt - $v['t'] <= 4500));
+        $this->SetBuffer('COPVerlauf', json_encode($verlauf));
+        // aelteste Stuetzstelle, die mindestens 45 Minuten zurueckliegt (bevorzugt rund 60 Minuten)
+        $basis = null;
+        foreach ($verlauf as $v) {
+            if ($jetzt - $v['t'] >= 2700) {
+                $basis = $v;
+                if ($jetzt - $v['t'] <= 3700) {
+                    break;
+                }
+            }
+        }
+        $cop = 0.0;
+        if ($basis !== null) {
+            $dW = $heat - $basis['w'];
+            $dE = $el - $basis['e'];
+            // mindestens 0,1 kWh Strom, sonst lief die Waermepumpe kaum; Zaehlertausch/Spruenge verwerfen
+            if ($dE >= 0.1 && $dW > 0 && $dW / $dE <= 10) {
+                $cop = round($dW / $dE, 2);
+            }
+        }
+        if ($this->GetValue('B_COPStunde') == $cop) {
+            return [];
+        }
+        $this->SetValue('B_COPStunde', $cop);
+        return ['B_COPStunde'];
     }
 
     /** Konfigurierte Raeume mit gueltiger Temperaturvariable */
