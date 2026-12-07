@@ -76,6 +76,8 @@ Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermo
 
 Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Ersparnis, Heizkurve und hydraulischen Abgleich.
 
+In der Ansicht __Wärmepumpe__ hilft ein Spreizungs-Assistent, die Spreizung TC3/TC0 so einzustellen, dass WP-Kreis (PC0, berechnet) und Heizkreis (PC1) etwa gleich viel fördern – mit Beimischung, Vorschlag in Schritten, erwarteter Wirkung und Übernahme als Entwurf. Änderungen erscheinen im Verlauf der Ersparnis.
+
 Die Ansicht __Heizkurve__ zeigt die Regelungsart (außentemperaturgeführt, mit Fußpunkt und Komfortpunkt, einzelraumgeführt) und die Kurve (Vorlauf über Außentemperatur) mit Mindest-/Höchst-Vorlauf, Heizgrenze und aktuellem Betriebspunkt. Änderungen werden zuerst als Entwurf gestrichelt angezeigt, mit ihrer Wirkung auf den Vorlauf und den Stromverbrauch (ca. 2,5 % je Kelvin), und erst mit „Übernehmen“ an die Anlage gesendet. Eine Einstellhilfe weist auf abgeschnittene Kurven, hohe Vorlauftemperaturen und Empfehlungen aus dem Abgleich hin.
 
 ### 7. PHP-Befehlsreferenz

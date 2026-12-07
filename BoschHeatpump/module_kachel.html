@@ -374,7 +374,7 @@ function hinweise() {
   const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1');
   if (on('B_HeizenAktiv') && q0 > 0 && q1 > 0) {
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · WP schaltet früher ab']);
-    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Rücklauf mischt in den Vorlauf']);
+    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Spreizungs-Assistent unter Wärmepumpe']);
   }
   const ab = V.__ab;
   if (ab && ab.status === 'fertig' && ab.kurve && (ab.kurve.richtung !== 0 || ab.raeume.some(r => r.stufe > 0)))
@@ -688,6 +688,77 @@ const HK = {
 // Regelungsarten laut Bosch-Bedienung (Index = EMS-ESP "HK1 Steuermodus")
 const HK_ARTEN = [[0, 'Außentemperatur geführt', 'Kurve nur über den Endpunkt'], [1, 'Außentemperatur mit Fußpunkt', 'Endpunkt, Fußpunkt und Komfortpunkt'], [3, 'Einzelraumgeführt', 'mit gemessener Raumtemperatur (Raumthermostat nötig)']];
 const HK_MODUS = 'T_HK1Steuermodus';
+/* ---- Spreizungs-Assistent: Spreizung TC3/TC0 so einstellen, dass WP-Kreis (PC0) und Heizkreis (PC1) etwa gleich viel foerdern ----
+   Bosch-Doku: Bei Speicher im Stich sollen beide Kreise gleich viel foerdern. PC0 > PC1: warmes Wasser laeuft ueber den
+   Speicher zurueck, die WP schaltet frueher ab. PC0 < PC1: Ruecklauf mischt sich in den Vorlauf, die Regelung hebt TC3 an. */
+let szEntwurf = null;
+function szDaten() {
+  const tc0 = val('B_TC0'), tc3 = val('B_TC3') || val('B_TC1'), t0 = val('B_VorlaufAktuell'), p = (val('B_Kompressorleistung') || 0) * 1000;
+  const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
+  const fbh = val('T_HK1Heizungstyp') === 3, ww = on('B_WarmwasserAktiv') || on('B_WWKLaden');
+  const gueltig = q0 > 0 && q1 > 0 && p > 0 && tc0 !== undefined && tc3 && !ww;
+  const d = {tc0, tc3, t0, p, q0, q1, soll, fbh, ww, gueltig, ist: tc3 && tc0 !== undefined ? tc3 - tc0 : null};
+  if (!gueltig) return d;
+  d.verhaeltnis = q0 / q1;
+  d.mischung = t0 !== undefined ? tc3 - t0 : null;              // wie viel kaelter kommt der Vorlauf beim Heizkreis an?
+  d.spreizungHK = p / (1.154 * q1);                              // Spreizung, mit der PC0 so viel foerdern wuerde wie PC1
+  const min = fbh ? 3 : 4, schritt = 1.5;
+  // Erreicht PC0 das Soll nicht (Pumpe schon an der kleinsten Drehzahl), wirkt ein neues Soll erst unterhalb der Ist-Spreizung
+  d.amMinimum = d.ist !== null && d.ist < soll - 0.5;
+  const basis = Math.min(soll, d.ist ?? soll);
+  if (d.verhaeltnis < 0.85) {                                    // WP-Kreis foerdert zu wenig -> Spreizung verkleinern
+    d.ziel = Math.max(min, d.spreizungHK);
+    d.vorschlag = Math.max(d.ziel, basis - schritt);
+    d.grund = 'Der Heizkreis fördert mehr als der WP-Kreis – eine kleinere Spreizung erhöht den Durchfluss PC0.';
+  } else if (d.verhaeltnis > 1.15) {                             // WP-Kreis foerdert zu viel -> Spreizung vergroessern
+    d.ziel = Math.min(10, d.spreizungHK);
+    d.vorschlag = Math.min(10, Math.max(d.ziel, soll + 1));
+    d.grund = 'Der WP-Kreis fördert mehr als der Heizkreis – warmes Wasser läuft zurück, die Wärmepumpe schaltet früher ab.';
+  }
+  if (d.vorschlag !== undefined) {
+    d.vorschlag = Math.round(d.vorschlag * 2) / 2;
+    if (Math.abs(d.vorschlag - soll) < 0.25) delete d.vorschlag;
+  }
+  return d;
+}
+// Wirkung einer neuen Spreizung bei gleichem Ruecklauf TC0 und gleicher Leistung (Carnot, mittlere Senkentemperatur)
+function szWirkung(d, neu) {
+  const aussen = Number(val('B_Aussentemperatur') ?? 5);
+  const cop = s => { const ts = d.tc0 + s / 2 + 273.15, tq = aussen + 273.15; return ts / Math.max(5, ts - tq); };
+  return {strom: (cop(d.ist) / cop(neu) - 1) * 100, tc3: d.tc0 + neu, q0: d.p / (1.154 * neu)};
+}
+function szAssistent() {
+  if (!has('B_TempDiffHeizen')) return '';
+  const d = szDaten(), soll = szEntwurf ?? d.soll;
+  const r = (a, b, c = '') => zeileX(a, b, c);
+  let inhalt;
+  if (!d.gueltig) {
+    inhalt = `<div class="muted">${d.ww ? 'Gerade läuft Warmwasser – ausgewertet wird nur der Heizbetrieb.' : 'Aussagekräftig erst im eingeschwungenen Heizbetrieb (Kompressor seit mindestens 10 Minuten an).'} Einstellen kannst du trotzdem.</div>`;
+  } else {
+    const ampel = d.verhaeltnis < 0.85 || d.verhaeltnis > 1.15 ? 'warn' : 'ok';
+    inhalt = `<div class="rows">${r('Spreizung WP-Kreis (TC3 − TC0)', num(d.ist, 1) + ' K', 'Soll ' + num(d.soll, 1) + ' K')}
+      ${r('Durchfluss WP-Kreis PC0', num(d.q0, 0) + ' l/h', 'berechnet')}${r('Durchfluss Heizkreis PC1', num(d.q1, 0) + ' l/h', 'gemessen')}
+      ${r('Verhältnis PC0 : PC1', `<span style="color:var(--${ampel})">${num(d.verhaeltnis, 2)}</span>`, 'ideal etwa 1 (Bosch-Doku, Speicher im Stich)')}
+      ${d.mischung !== null ? r('Beimischung im Vorlauf (TC3 − T0)', num(d.mischung, 1) + ' K', 'so viel kälter kommt der Vorlauf im Heizkreis an') : ''}
+      ${r('Spreizung im Heizkreis (geschätzt)', num(d.spreizungHK, 1) + ' K', 'Leistung ÷ Durchfluss PC1')}</div>`;
+    if (d.amMinimum) inhalt += `<div class="hinweis info"><b>Pumpe am Minimum</b><span>Soll ${num(d.soll, 1)} K, erreicht werden nur ${num(d.ist, 1)} K${has('B_Zirkpumpendrehzahl') ? ' bei ' + esc(fmt('B_Zirkpumpendrehzahl')) + ' Drehzahl PC0' : ''}. PC0 fördert schon so wenig wie möglich – ein Soll über ${num(d.ist, 1)} K hat keine Wirkung.</span><span class="muted"></span></div>`;
+    if (d.vorschlag !== undefined) {
+      const w = szWirkung(d, d.vorschlag);
+      inhalt += `<div class="hinweis info"><b>Vorschlag</b><span>${esc(d.grund)} Nächster Schritt: <b>${num(d.vorschlag, 1)} K</b>${Math.abs(d.vorschlag - d.ziel) > 0.25 ? ' (Ziel etwa ' + num(d.ziel, 1) + ' K, in Schritten)' : ''}.</span>
+        <span class="muted">PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C · ${w.strom < 0 ? 'ca. ' + num(-w.strom, 1) + ' % weniger' : 'ca. ' + num(w.strom, 1) + ' % mehr'} Strom</span>
+        <button class="chip" data-szvorschlag="${d.vorschlag}">als Entwurf</button></div>`;
+    } else {
+      inhalt += `<div class="hinweis ok"><b>Passt</b><span>WP-Kreis und Heizkreis fördern etwa gleich viel.</span><span class="muted"></span></div>`;
+    }
+  }
+  const geaendert = szEntwurf !== null && Math.abs(szEntwurf - d.soll) >= 0.05;
+  const steller = `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">Spreizung Heizen (Soll)</div><div class="meta">${geaendert ? 'Entwurf · bisher ' + num(d.soll, 1) + ' K' : 'Bosch-Standard 7,5 K Heizkörper / 4,5 K Fußboden'}</div></div>
+    <span class="step"><button data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${num(soll, 1)} K</output><button data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span></div>`;
+  const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.strom <= 0 ? 'ok' : 'info'}"><b>Wirkung</b><span>PC0 ≈ ${num(w.q0, 0)} l/h (PC1 ${num(d.q1, 0)} l/h) · TC3 ≈ ${num(w.tc3, 1)} °C</span><span class="muted">${w.strom < 0 ? 'ca. ' + num(-w.strom, 1) + ' % weniger' : 'ca. ' + num(w.strom, 1) + ' % mehr'} Strom, zzgl. Pumpe</span></div>`; })() : '';
+  const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
+  return `<div class="sec"><div class="label">Spreizungs-Assistent</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
+    <div class="muted hk-hinweis">In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
+}
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
 const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});
 const hkFeldAktiv = (d, modus) => has(d[0]) && (!d[6] || d[6].includes(modus));
@@ -852,6 +923,7 @@ const DETAIL = {
   wp() {
     const comp = on('B_KompressorAktiv');
     return rahmen('Wärmepumpe', comp ? `${esc(fmt('B_Kompressorleistung'))} · ${esc(fmt('B_Kompressordrehzahl'))}` : 'Kompressor aus',
+      szAssistent() +
       chipsFuer('B_Silentmodus', 'Silentmodus') +
       sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Wärmeleistung'}) +
         zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeileLauf('B_COPAktuell', {name: 'COP jetzt'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
@@ -1067,6 +1139,12 @@ document.addEventListener('click', e => {
     if (!Object.keys(hkEntwurf).length) hkEntwurf = null;
     return zeichnen();
   }
+  const szs = e.target.closest('[data-szstep]');
+  if (szs) { szEntwurf = Math.min(10, Math.max(2, Math.round(((szEntwurf ?? val('B_TempDiffHeizen') ?? 7.5) + Number(szs.dataset.szstep)) * 2) / 2)); if (Math.abs(szEntwurf - val('B_TempDiffHeizen')) < 0.05) szEntwurf = null; return zeichnen(); }
+  const szv = e.target.closest('[data-szvorschlag]');
+  if (szv) { szEntwurf = Number(szv.dataset.szvorschlag); return zeichnen(); }
+  const sza = e.target.closest('[data-szact]');
+  if (sza) { const v = szEntwurf; szEntwurf = null; if (sza.dataset.szact === 'senden' && v !== null) setzen('B_TempDiffHeizen', v); return zeichnen(); }
   const sr = e.target.closest('[data-sprech]');
   if (sr) { spOffen = spOffen === sr.dataset.sprech ? null : sr.dataset.sprech; return zeichnen(); }
   const hm = e.target.closest('[data-hkmodus]');

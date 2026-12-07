@@ -1159,6 +1159,15 @@ class BoschHeatpump extends IPSModuleStrict
             $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (Auslegung / Fußpunkt / Anhebung: ' . str_replace('/', ' / ', $kurve) . ')']);
         }
         $b['kurve'] = $kurve;
+        // Spreizung TC3/TC0 geaendert? -> ebenfalls im Verlauf (wirkt auf den Stromverbrauch, nicht auf den Raumabgleich)
+        if (@$this->GetIDForIdent('B_TempDiffHeizen')) {
+            $spreizung = (float) $this->GetValue('B_TempDiffHeizen');
+            if (isset($b['spreizung']) && abs($b['spreizung'] - $spreizung) >= 0.1) {
+                $this->AbgleichLog(['art' => 'spreizung', 'text' => sprintf('Spreizung TC3/TC0 %s → %s K',
+                    number_format($b['spreizung'], 1, ',', ''), number_format($spreizung, 1, ',', ''))]);
+            }
+            $b['spreizung'] = $spreizung;
+        }
 
         $letzt = $b['letzt'] ?? null;
         $b['letzt'] = $jetzt;
