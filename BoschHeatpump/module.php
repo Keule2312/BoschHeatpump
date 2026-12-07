@@ -866,6 +866,11 @@ class BoschHeatpump extends IPSModuleStrict
                 $this->SetValue($ident, $type === VARIABLETYPE_INTEGER ? (int) round((float) $value) : (float) $value);
                 break;
             default:
+                // Kompressoraktivitaet / Zusatzheizerstatus kommen bei "Enum Format: Index" als Zahl – in Text umsetzen,
+                // damit Anzeige und Erkennung (z. B. Abtauen) gleich funktionieren (Reihenfolge laut EMS-ESP)
+                if (in_array($ident, ['B_KompressorAktivitaet', 'B_Zusatzheizerstatus'], true) && is_numeric($value)) {
+                    $value = ['aus', 'Heizen', 'Kühlen', 'Warmwasser', 'Pool', 'Pool heizen', 'Abtauen', 'Kompressoralarm'][(int) $value] ?? (string) $value;
+                }
                 $this->SetValue($ident, is_bool($value) ? ($value ? 'true' : 'false') : (string) $value);
                 break;
         }

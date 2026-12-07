@@ -222,6 +222,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
 .ue #ue-unten .rgrid{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
+.ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
 @media (max-width:520px){ .ue #ue-unten .rgrid.vier{--n:2 !important} .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
 @media (min-width:1200px){ .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
 .ab-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
@@ -267,7 +268,6 @@ button.sp-zahl.offen{border-color:var(--accent)}
 .anlage .grill{stroke:var(--line);stroke-width:1.2}
 .anlage .kk.val{font-size:11.5px}
 .anlage .kkh{fill:var(--muted)}.anlage .kkl{stroke:var(--line)}
-.anlage .syms{transform-origin:22px 96px;transform:scale(1.35)}
 .anlage .sym path{fill:none;stroke:var(--muted);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.6;transition:stroke .6s,opacity .6s,fill .6s}
 .anlage .sym.an path{opacity:1}
 .anlage #symSilent.an path{stroke:var(--lock);fill:color-mix(in srgb,var(--lock) 35%,transparent)}
@@ -286,16 +286,14 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage .big{font-size:42px}
   .anlage .kkp{font-size:22px}
   .anlage #sKkD{display:none}
-  /* Status-Symbole (Silent, Abtauen, Heizstab, Wanne): sonst nur ca. 5 px gross */
-  .anlage .syms{transform-origin:22px 96px;transform:scale(1.9)}
-  .anlage .sym path{stroke-width:1.5;opacity:.75}
-  .anlage .sym.an path{opacity:1;stroke-width:1.7}
   /* groessere Schrift braucht mehr Abstand zwischen Beschriftung und Wert (Angaben in Grafik-Einheiten) */
   .anlage svg text.lbl{transform:translateY(-6px)}
   .anlage svg text.big{transform:translateY(8px)}
   .anlage svg #sFrost{transform:translateY(14px)}
   .anlage svg .vlTxt{transform:translateY(-12px)}
   .anlage svg .rlTxt{transform:translateY(14px)}
+  .anlage svg .vlTxt .lbl,.anlage svg .rlTxt .lbl{font-size:13px;letter-spacing:.03em}
+  .anlage svg .breitNur{display:none}
 }
 @media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
 [hidden]{display:none!important}
@@ -567,10 +565,10 @@ function aussengeraet() {
     ${kkWert('B_PL1', 94, 128, 'ND', 'end', 'Niederdruck-Temperatur')}
     ${kkWert('B_PH1', 210, 111, 'HD', 'end', 'Hochdruck-Temperatur')}
     ${kkWert('B_TR3', 155, 145, 'flüssig', 'middle', 'Kältemittel flüssig')}
-    ${kkZwei('B_TR4', 110, 164, 'Verdampfer')}
+    ${kkZwei('B_TR4', 114, 164, 'Verdampfer')}
     <text class="val kkp" x="155" y="194" text-anchor="middle" id="sKkP">–</text>
     <text class="lbl" x="155" y="206" text-anchor="middle" id="sKkD"></text>
-    ${kkZwei('B_TC3', 200, 220, 'Verflüssiger', 'end')}
+    ${kkZwei('B_TC3', 196, 220, 'Verflüssiger', 'end')}
     ${kkWert('B_TR5', 96, 268, 'SG', 'start', 'Saugseite')}
     ${kkWert('B_TR6', 214, 268, 'HG', 'end', 'Heißgas')}
     ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
@@ -595,12 +593,12 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text>
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
     <g transform="translate(80 0)">
-    <path class="wall" d="M226 104 L412 18 L598 104"/>
-    <rect class="wall" x="236" y="98" width="352" height="192" rx="4"/>
-    <text class="lbl" x="256" y="124">Raum · Soll</text>
-    <text class="val gross" x="256" y="146" data-sv="T_HK1GewaehltRaumTemp">–</text>
-    <text class="lbl" x="372" y="124">Systemdruck</text>
-    <text class="val gross" x="372" y="146" id="sPress" data-sv="B_Systemdruck">–</text>
+    <path class="wall" d="M246 104 L422 18 L598 104"/>
+    <rect class="wall" x="256" y="98" width="332" height="192" rx="4"/>
+    <text class="lbl" x="276" y="124">Raum · Soll</text>
+    <text class="val gross" x="276" y="146" data-sv="T_HK1GewaehltRaumTemp">–</text>
+    <text class="lbl" x="384" y="124">Systemdruck</text>
+    <text class="val gross" x="384" y="146" id="sPress" data-sv="B_Systemdruck">–</text>
     <path class="pipe" id="sWWPipe" d="M262 232 V186 H511"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
@@ -639,8 +637,8 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
     </g>
-    <g class="vlTxt"><text class="lbl" x="184" y="212">Vorlauf</text><text class="val" x="184" y="226" data-sv="B_VorlaufAktuell">–</text></g>
-    <g class="rlTxt"><text class="lbl" x="184" y="262">Rücklauf WP</text><text class="val" x="184" y="276" data-sv="B_Ruecklauftemperatur">–</text></g>
+    <g class="vlTxt"><text class="lbl" x="176" y="212">Vorlauf</text><text class="val" x="176" y="226" data-sv="B_VorlaufAktuell">–</text></g>
+    <g class="rlTxt"><text class="lbl" x="176" y="262">Rücklauf<tspan class="breitNur"> WP</tspan></text><text class="val" x="176" y="276" data-sv="B_Ruecklauftemperatur">–</text></g>
     <text class="lbl" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
     <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="510" y="127" width="52" height="144" rx="20"/>
