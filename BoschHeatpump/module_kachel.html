@@ -229,7 +229,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .ab-tab th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:0 8px 6px 0}
 .ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
-.ab-tab td.z{text-align:right;white-space:nowrap}
+.ab-tab td.z,.ab-tab th.z{text-align:right;white-space:nowrap}
 .ab-tab .e,.ab-tab .j{font-size:12.5px;color:var(--muted)}
 .ww-tab tr.aktiv td{background:color-mix(in srgb,var(--dhw) 9%,transparent)} .ww-tab td.z .step{justify-content:flex-end}
 .ab-tab tr.s1 .e{color:var(--warn)} .ab-tab tr.s2 .e{color:var(--bad)} .ab-tab tr.ref .e{color:var(--ok)}
@@ -719,7 +719,7 @@ function rahmen(titel, unter, inhalt) {
 function abKarte() {
   const ab = V.__ab;
   if (!ab || ab.status === 'keine') return '';
-  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.einschwingen > 0 ? 'Einschwingen' : ab.pause ? 'pausiert · keine Heizzeit' : 'Messung läuft', '', '');
+  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.einschwingen > 0 ? 'Einschwingen' : ab.pause ? 'pausiert · keine Heizzeit' : ab.absenkung ? 'pausiert · Absenkung' : 'Messung läuft', '', '');
   const n = ab.raeume.filter(r => r.stufe > 0).length + (ab.kurve && ab.kurve.richtung !== 0 ? 1 : 0);
   return karte('ab', 'Abgleich', n ? String(n) : '✓', n ? (ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : 'Räume drosseln') : 'alle Räume passen', n ? GLOW.warn : GLOW.ok, '', n > 0);
 }
@@ -1143,7 +1143,7 @@ const DETAIL = {
     const fertig = ab.status === 'fertig', anteil = Math.min(100, ab.stunden / ab.ziel * 100);
     const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
       : ab.einschwingen > 0 ? `Einschwingen nach Änderung · Messung beginnt in ${num(ab.einschwingen, 1)} h`
-      : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ''}`;
+      : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ab.absenkung ? ' · pausiert (Absenkung und Wiederaufheizen)' : ''}`;
     const k = ab.kurve;
     const gedrosselt = r => (ab.verlauf || []).filter(v => v.art === 'ventil' && v.var === r.var).reduce((s, v) => s + (v.stufen || 0), 0);
     const verlauf = (ab.verlauf || []).length ? `<div class="sec"><div class="label">Verlauf</div><div class="rows">${ab.verlauf.map(v => zeileX(v.text, new Date(v.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + new Date(v.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), v.art === 'kurve' ? 'Heizkurve' : 'Ventil')).join('')}</div></div>` : '';

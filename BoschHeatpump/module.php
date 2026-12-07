@@ -576,12 +576,20 @@ class BoschHeatpump extends IPSModuleStrict
         $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
         // Heizkurve geaendert -> neue Messrunde (die alten Werte gelten fuer die alte Kurve)
         $kurve = $this->AbgleichKurve();
-        if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve) {
-            $data = ['start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
+        // Version 2: Messwerte aus Absenkphasen zaehlen nicht mehr mit -> aeltere Messungen neu beginnen
+        if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve || ($data['v'] ?? 1) < 2) {
+            $data = ['v' => 2, 'start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
         }
-        unset($data['pause'], $data['einschwingen']);
+        unset($data['pause'], $data['einschwingen'], $data['absenkung']);
+        // Nacht-/Eco-Absenkung: die Raeume kuehlen nur langsam aus und brauchen danach Zeit zum Aufheizen.
+        // In dieser Zeit sagt die Abweichung zum (abgesenkten) Soll nichts ueber den Abgleich aus.
+        if ($this->Absenkung()) {
+            $data['absenkBis'] = time() + max(2, intdiv($this->Einschwingzeit(), 4)) * 3600;
+        }
         if (!$this->AbgleichHeizzeit()) {
             $data['pause'] = true;
+        } elseif (time() < (int) ($data['absenkBis'] ?? 0)) {
+            $data['absenkung'] = true;
         } elseif (time() - $data['start'] < $this->Einschwingzeit() * 3600) {
             // nach einer Aenderung braucht das Haus einige Stunden, bis sich die Raumtemperaturen einpendeln
             $data['einschwingen'] = true;
@@ -1063,6 +1071,16 @@ class BoschHeatpump extends IPSModuleStrict
         return $this->Hat('T_HK1GewaehltRaumTemp') ? (float) $this->GetValue('T_HK1GewaehltRaumTemp') : 20.5;
     }
 
+    /** Laeuft gerade eine Absenkung? (gewaehltes Raum-Soll unter dem Komfort-Soll) */
+    private function Absenkung(): bool
+    {
+        if (!$this->Hat('T_HK1Komforttemperatur') || !$this->Hat('T_HK1GewaehltRaumTemp')) {
+            return false;
+        }
+        $komfort = (float) $this->GetValue('T_HK1Komforttemperatur');
+        return $komfort > 0 && (float) $this->GetValue('T_HK1GewaehltRaumTemp') < $komfort - 0.2;
+    }
+
     /** Heizkurve (Auslegung, Fusspunkt, Anhebung): aendert sie sich, beginnt die Messung neu */
     private function AbgleichKurve(): string
     {
@@ -1101,6 +1119,7 @@ class BoschHeatpump extends IPSModuleStrict
         $result = [
             'status'  => $stunden >= $ziel ? 'fertig' : ($n > 0 ? 'misst' : 'wartet'),
             'pause'   => !empty($data['pause']),
+            'absenkung' => !empty($data['absenkung']),
             'einschwingen' => !empty($data['einschwingen']) ? max(0, round($this->Einschwingzeit() - (time() - (int) $data['start']) / 3600, 1)) : 0,
             'einschwingzeit' => $this->Einschwingzeit(),
             'stunden' => $stunden,
