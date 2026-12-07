@@ -96,3 +96,5 @@ Befehl | Beschreibung
 `BHP_AbgleichNeuStarten(int $InstanzID)` | Messung für den hydraulischen Abgleich neu beginnen
 `BHP_AbgleichErgebnis(int $InstanzID)` | Auswertung des Abgleichs als JSON
 `BHP_AbgleichUebernehmen(int $InstanzID, string $Vorschlag)` | Vorschlag übernehmen: `{"art":"kurve"}` oder `{"art":"ventil","var":<Variablen-ID>}`
+`BHP_BilanzKostenNeu(int $InstanzID)` | Euro-Beträge der Ersparnis neu beginnen (z. B. nach falscher Preiseinheit), Energiedaten bleiben
+`BHP_SetupVariables(int $InstanzID)` | Variablen neu anlegen (ruft ApplyChanges auf)

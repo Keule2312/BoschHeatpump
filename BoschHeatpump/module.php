@@ -510,7 +510,7 @@ class BoschHeatpump extends IPSModuleStrict
         $meta = [];
         foreach ([self::BOILER_ENTITIES, self::THERMOSTAT_ENTITIES, self::CALC_ENTITIES] as $entities) {
             foreach ($entities as $ident => [$name, $type, $profile, $writable, , $category]) {
-                if (!@$this->GetIDForIdent($ident)) {
+                if (!$this->Hat($ident)) {
                     continue;
                 }
                 $meta[$ident] = ['n' => $this->Translate($name), 't' => $type, 'p' => $profile, 'w' => $writable, 'c' => $category];
@@ -587,7 +587,7 @@ class BoschHeatpump extends IPSModuleStrict
             $data['einschwingen'] = true;
         } else {
             $data['n']++;
-            $data['aussen'] += @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : 0.0;
+            $data['aussen'] += $this->Hat('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : 0.0;
             foreach ($rooms as $room) {
                 $id = (int) $room['Variable'];
                 // ausgefallener Fuehler (Batterie, Funk): alten Wert nicht mitzaehlen
@@ -639,7 +639,7 @@ class BoschHeatpump extends IPSModuleStrict
             if (isset($ergebnis['offen']) && !in_array('kurve', $ergebnis['offen'], true)) {
                 return;
             }
-            if ($richtung === 0 || !@$this->GetIDForIdent('T_HK1Auslegungstemperatur')) {
+            if ($richtung === 0 || !$this->Hat('T_HK1Auslegungstemperatur')) {
                 return;
             }
             $alt = (float) $this->GetValue('T_HK1Auslegungstemperatur');
@@ -732,6 +732,20 @@ class BoschHeatpump extends IPSModuleStrict
     // Private Methoden
     // =========================================================================
 
+    /**
+     * Existiert die Variable mit diesem Ident unter der Instanz? Fehlende Variablen sind gewollt (Geraet abgeschaltet,
+     * keine externen Zaehler, keine Preise). Je nach Symcon-Version meldet GetIDForIdent dann eine Warnung oder wirft –
+     * deshalb hier ohne Warnung und ohne Abbruch pruefen.
+     */
+    private function Hat(string $ident): bool
+    {
+        try {
+            return @IPS_GetObjectIDByIdent($ident, $this->InstanceID) !== false;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
     private function TopicPattern(string $device): string
     {
         $parts = explode('/', $this->ReadPropertyString('TopicPrefix') . '/' . $device);
@@ -769,7 +783,7 @@ class BoschHeatpump extends IPSModuleStrict
         $bestRank = [];
         foreach ($payload as $key => $value) {
             [$ident, $rank] = $keyMap[strtolower((string) $key)] ?? [null, 0];
-            if ($ident === null || $value === null || !@$this->GetIDForIdent($ident)) {
+            if ($ident === null || $value === null || !$this->Hat($ident)) {
                 continue;
             }
             // z.B. metertotal (2 Nachkommastellen) vor nrgconstotal, wenn beide geliefert werden
@@ -799,7 +813,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $values = [];
         foreach ($idents as $ident) {
-            if (@$this->GetIDForIdent($ident)) {
+            if ($this->Hat($ident)) {
                 $values[$ident] = $this->GetValue($ident);
             }
         }
@@ -954,13 +968,13 @@ class BoschHeatpump extends IPSModuleStrict
     private function CalculateFlowPC0(): array
     {
         foreach (['B_DurchflussPC0Berechnet', 'B_Kompressorleistung', 'B_TC0', 'B_KompressorAktiv'] as $ident) {
-            if (!@$this->GetIDForIdent($ident)) {
+            if (!$this->Hat($ident)) {
                 return [];
             }
         }
         // hppower = thermische Leistung (kW). Spreizung wie die Bosch-Regelung: TC3 - TC0, sonst TC1 - TC0
-        $flowSensor = @$this->GetIDForIdent('B_TC3') && (float) $this->GetValue('B_TC3') > 0 ? 'B_TC3' : 'B_TC1';
-        if (!@$this->GetIDForIdent($flowSensor)) {
+        $flowSensor = $this->Hat('B_TC3') && (float) $this->GetValue('B_TC3') > 0 ? 'B_TC3' : 'B_TC1';
+        if (!$this->Hat($flowSensor)) {
             return [];
         }
         $power = (float) $this->GetValue('B_Kompressorleistung') * 1000;
@@ -985,18 +999,18 @@ class BoschHeatpump extends IPSModuleStrict
 
     private function AbtauMerken(): void
     {
-        $akt = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
-        if (preg_match('/abtau|defrost|enteis/', $akt) || (@$this->GetIDForIdent('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'))) {
+        $akt = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        if (preg_match('/abtau|defrost|enteis/', $akt) || ($this->Hat('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'))) {
             $this->SetBuffer('AbtauBis', (string) (time() + 600));
         }
     }
 
     private function Eingeschwungen(): bool
     {
-        $id = @$this->GetIDForIdent('B_KompressorAktiv');
-        if (!$id || !$this->GetValue('B_KompressorAktiv') || $this->AbtauRuhe()) {
+        if (!$this->Hat('B_KompressorAktiv') || !$this->GetValue('B_KompressorAktiv') || $this->AbtauRuhe()) {
             return false;
         }
+        $id = $this->GetIDForIdent('B_KompressorAktiv');
         // Startzeit = letzte Aenderung der Variable "Kompressor aktiv" (uebersteht Modul-Updates und Neustarts)
         return time() - (int) IPS_GetVariable($id)['VariableChanged'] >= 600;
     }
@@ -1005,13 +1019,13 @@ class BoschHeatpump extends IPSModuleStrict
     private function CalculateCOPNow(): array
     {
         foreach (['B_COPAktuell', 'B_Kompressorleistung', 'B_AktKompressorleistung', 'B_KompressorAktiv'] as $ident) {
-            if (!@$this->GetIDForIdent($ident)) {
+            if (!$this->Hat($ident)) {
                 return [];
             }
         }
         $thermal = (float) $this->GetValue('B_Kompressorleistung') * 1000;
         $electric = (float) $this->GetValue('B_AktKompressorleistung');
-        $activity = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        $activity = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
         $cop = 0.0;
         if ($this->Eingeschwungen() && $electric > 50 && $thermal > 0 && !preg_match('/abtau|defrost/', $activity)) {
             $cop = round($thermal / $electric, 2);
@@ -1030,7 +1044,7 @@ class BoschHeatpump extends IPSModuleStrict
     /** Stunden nach einer Aenderung, die nicht zaehlen: Fussbodenheizung reagiert traege (Estrich), Heizkoerper schneller */
     private function Einschwingzeit(): int
     {
-        $typ = @$this->GetIDForIdent('T_HK1Heizungstyp') ? (int) $this->GetValue('T_HK1Heizungstyp') : 1;
+        $typ = $this->Hat('T_HK1Heizungstyp') ? (int) $this->GetValue('T_HK1Heizungstyp') : 1;
         return $typ === 3 ? 24 : self::ABGLEICH_EINSCHWINGEN;
     }
 
@@ -1041,7 +1055,7 @@ class BoschHeatpump extends IPSModuleStrict
         if ($eigen > 0) {
             return $eigen;
         }
-        return @$this->GetIDForIdent('T_HK1GewaehltRaumTemp') ? (float) $this->GetValue('T_HK1GewaehltRaumTemp') : 20.5;
+        return $this->Hat('T_HK1GewaehltRaumTemp') ? (float) $this->GetValue('T_HK1GewaehltRaumTemp') : 20.5;
     }
 
     /** Heizkurve (Auslegung, Fusspunkt, Anhebung): aendert sie sich, beginnt die Messung neu */
@@ -1049,7 +1063,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $teile = [];
         foreach (['T_HK1Auslegungstemperatur', 'T_HK1Fusspunkt', 'T_HK1Temperaturanhebung'] as $ident) {
-            $teile[] = @$this->GetIDForIdent($ident) ? (string) $this->GetValue($ident) : '-';
+            $teile[] = $this->Hat($ident) ? (string) $this->GetValue($ident) : '-';
         }
         return implode('/', $teile);
     }
@@ -1057,7 +1071,7 @@ class BoschHeatpump extends IPSModuleStrict
     /** Nur in der Heizzeit messen: nicht aus, nicht Sommer, nicht abwesend/Urlaub */
     private function AbgleichHeizzeit(): bool
     {
-        $wert = fn (string $ident) => @$this->GetIDForIdent($ident) ? $this->GetValue($ident) : null;
+        $wert = fn (string $ident) => $this->Hat($ident) ? $this->GetValue($ident) : null;
         if ($wert('T_HK1Betriebsart') === 0 || $wert('T_Abwesend') || $wert('T_HK1Urlaubsmodus')) {
             return false;
         }
@@ -1143,7 +1157,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         unset($raum);
         // Heizkurve: kaeltester Raum soll gerade so sein Soll erreichen
-        $ausl = @$this->GetIDForIdent('T_HK1Auslegungstemperatur') ? (float) $this->GetValue('T_HK1Auslegungstemperatur') : null;
+        $ausl = $this->Hat('T_HK1Auslegungstemperatur') ? (float) $this->GetValue('T_HK1Auslegungstemperatur') : null;
         $name = $result['raeume'][$ref]['name'];
         if ($refAbw < -0.5) {
             $result['kurve'] = ['richtung' => 1, 'text' => str_replace('.', ',', sprintf('Heizkurve anheben – %s erreicht sein Soll nicht (%+.1f K)', $name, $refAbw))];
@@ -1178,7 +1192,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $b['kurve'] = $kurve;
         // Spreizung TC3/TC0 geaendert? -> ebenfalls im Verlauf (wirkt auf den Stromverbrauch, nicht auf den Raumabgleich)
-        if (@$this->GetIDForIdent('B_TempDiffHeizen')) {
+        if ($this->Hat('B_TempDiffHeizen')) {
             $spreizung = (float) $this->GetValue('B_TempDiffHeizen');
             if (isset($b['spreizung']) && abs($b['spreizung'] - $spreizung) >= 0.1) {
                 $this->AbgleichLog(['art' => 'spreizung', 'text' => sprintf('Spreizung TC3/TC0 %s → %s K',
@@ -1193,7 +1207,7 @@ class BoschHeatpump extends IPSModuleStrict
         $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
         $tag = $tage[$heute] ?? ['wh' => 0.0, 'eh' => 0.0, 'w' => 0.0, 'e' => 0.0, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => 0.0, 'tn' => 0];
         // Raumsoll mitschreiben: eine Absenkung spart auch Strom, ist aber keine Optimierung der Anlage
-        if (@$this->GetIDForIdent('T_HK1GewaehltRaumTemp')) {
+        if ($this->Hat('T_HK1GewaehltRaumTemp')) {
             $tag['rs'] = ($tag['rs'] ?? 0.0) + (float) $this->GetValue('T_HK1GewaehltRaumTemp');
             $tag['rn'] = ($tag['rn'] ?? 0) + 1;
         }
@@ -1202,7 +1216,7 @@ class BoschHeatpump extends IPSModuleStrict
             $tag['olmin'] = isset($tag['olmin']) ? min($tag['olmin'], $poL) : $poL;
         }
         // Aussentemperatur fuer die Gradtage
-        $aussen = @$this->GetIDForIdent('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : null;
+        $aussen = $this->Hat('B_Aussentemperatur') ? (float) $this->GetValue('B_Aussentemperatur') : null;
         if ($aussen !== null) {
             $tag['ta'] += $aussen;
             $tag['tn']++;
@@ -1296,7 +1310,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->WriteAttributeString('Tage', json_encode($tage));
         $this->WriteAttributeString('Bilanz', json_encode($b));
 
-        if (@$this->GetIDForIdent('S_ErsparnisGesamt')) {
+        if ($this->Hat('S_ErsparnisGesamt')) {
             $jahr = date('Y');
             $ej = 0.0;
             foreach ($tage as $datum => $t) {
@@ -1325,7 +1339,7 @@ class BoschHeatpump extends IPSModuleStrict
      */
     private function SpreizungSammeln(): void
     {
-        $v = fn (string $id) => @$this->GetIDForIdent($id) ? $this->GetValue($id) : null;
+        $v = fn (string $id) => $this->Hat($id) ? $this->GetValue($id) : null;
         $akt = mb_strtolower((string) $v('B_KompressorAktivitaet'));
         $p = (float) $v('B_Kompressorleistung') * 1000;
         $q1 = (float) $v('B_Durchfluss1');
@@ -1378,9 +1392,9 @@ class BoschHeatpump extends IPSModuleStrict
         $b = ($sw * $sxy - $sx * $sy) / max(1e-9, $sw * $sxx - $sx * $sx);
         $a = ($sy - $b * $sx) / $sw;
         $q1 = $sy > 0 ? array_sum(array_map(static fn ($l) => $l['q1'] * $l['n'], $liste)) / $sw : 0.0;
-        $nat = @$this->GetIDForIdent('T_MinAussentemperatur') ? (float) $this->GetValue('T_MinAussentemperatur') : -12.0;
+        $nat = $this->Hat('T_MinAussentemperatur') ? (float) $this->GetValue('T_MinAussentemperatur') : -12.0;
         $pNat = max(0.0, $a + $b * $nat);
-        $fbh = @$this->GetIDForIdent('T_HK1Heizungstyp') && (int) $this->GetValue('T_HK1Heizungstyp') === 3;
+        $fbh = $this->Hat('T_HK1Heizungstyp') && (int) $this->GetValue('T_HK1Heizungstyp') === 3;
         $min = $fbh ? 3.0 : 4.0;
         // Spreizung, bei der PC0 = PC1 waere, je Bereich; gewichtet nach Waermemenge (Leistung * Zeit)
         $gew = 0.0;
@@ -1421,7 +1435,7 @@ class BoschHeatpump extends IPSModuleStrict
 
     private function ExternStaende(): array
     {
-        if (!@$this->GetIDForIdent('X_StromInnen')) {
+        if (!$this->Hat('X_StromInnen')) {
             return [];
         }
         $s = $this->ExternSummen();
@@ -1429,7 +1443,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SetValue('X_StromAussen', round($s['aussen'] ?? 0, 2));
         // Arbeitszahl seit Beginn der Zaehlung: Waerme- und Stromzuwachs seit dem ersten Stand
         $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
-        $waerme = @$this->GetIDForIdent('B_GesamtEnergie') ? (float) $this->GetValue('B_GesamtEnergie') : null;
+        $waerme = $this->Hat('B_GesamtEnergie') ? (float) $this->GetValue('B_GesamtEnergie') : null;
         $strom = ($s['innen'] ?? 0) + ($s['aussen'] ?? 0);
         if ($waerme !== null && $waerme > 0 && $strom > 0) {
             if (!isset($b['xstart'])) {
@@ -1446,7 +1460,7 @@ class BoschHeatpump extends IPSModuleStrict
     /** Leistung der externen Zaehler und daraus der aktuelle COP (thermische Leistung / gemessene Leistung) */
     private function ExternLeistung(): array
     {
-        if (!@$this->GetIDForIdent('X_LeistungInnen')) {
+        if (!$this->Hat('X_LeistungInnen')) {
             return [];
         }
         $p = ['innen' => null, 'aussen' => null];
@@ -1462,8 +1476,8 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SetValue('X_LeistungInnen', (int) round($p['innen'] ?? 0));
         $this->SetValue('X_LeistungAussen', (int) round($p['aussen'] ?? 0));
         $el = ($p['innen'] ?? 0) + ($p['aussen'] ?? 0);
-        $th = @$this->GetIDForIdent('B_Kompressorleistung') ? (float) $this->GetValue('B_Kompressorleistung') * 1000 : 0.0;
-        $akt = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        $th = $this->Hat('B_Kompressorleistung') ? (float) $this->GetValue('B_Kompressorleistung') * 1000 : 0.0;
+        $akt = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
         $this->SetValue('X_COPJetztExtern', $this->Eingeschwungen() && $el > 50 && $th > 0 && !preg_match('/abtau|defrost/', $akt) ? round($th / $el, 2) : 0.0);
         return ['X_LeistungInnen', 'X_LeistungAussen', 'X_COPJetztExtern'];
     }
@@ -1471,7 +1485,7 @@ class BoschHeatpump extends IPSModuleStrict
     /** Aktuelle Zaehlerstaende in kWh fuer die Bilanz */
     private function Zaehlerstaende(): array
     {
-        $v = fn (string $id) => @$this->GetIDForIdent($id) ? (float) $this->GetValue($id) : null;
+        $v = fn (string $id) => $this->Hat($id) ? (float) $this->GetValue($id) : null;
         $heizen = $v('B_HeizenEnergie');
         $ww = $v('B_WWKEnergie');
         $elInt = $v('B_GesamtVerbrauch');
@@ -1533,7 +1547,7 @@ class BoschHeatpump extends IPSModuleStrict
         unset($t);
         $this->WriteAttributeString('Tage', json_encode($tage));
         foreach (['S_ErsparnisGesamt', 'S_ErsparnisJahr', 'S_ErsparnisHeute', 'S_KostenWP', 'S_KostenOel'] as $ident) {
-            if (@$this->GetIDForIdent($ident)) {
+            if ($this->Hat($ident)) {
                 $this->SetValue($ident, 0.0);
             }
         }
@@ -1628,7 +1642,7 @@ class BoschHeatpump extends IPSModuleStrict
     private function Optimierung(array $tage): array
     {
         $log = json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [];
-        $grenze = @$this->GetIDForIdent('T_HK1Sommertemperatur') ? (float) $this->GetValue('T_HK1Sommertemperatur') : 15.0;
+        $grenze = $this->Hat('T_HK1Sommertemperatur') ? (float) $this->GetValue('T_HK1Sommertemperatur') : 15.0;
         $heute = date('Y-m-d');
         $tageListe = [];
         foreach ($tage as $datum => $t) {
@@ -1751,7 +1765,7 @@ class BoschHeatpump extends IPSModuleStrict
         $pe = $this->PreisStrom();
         $po = $this->PreisOelJeKWh();
         $eta = $this->ReadPropertyFloat('OilEfficiency') / 100;
-        $v = fn (string $id) => @$this->GetIDForIdent($id) ? (float) $this->GetValue($id) : null;
+        $v = fn (string $id) => $this->Hat($id) ? (float) $this->GetValue($id) : null;
         $res = ['preise' => $pe !== null && $po !== null, 'pe' => $pe, 'po' => $po, 'eta' => $eta, 'heizwert' => $this->ReadPropertyFloat('OilCalorific'),
             'abschlag' => min(50, max(0, $this->ReadPropertyFloat('HeatSafety'))),
             'quelle' => $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0 ? 'extern' : 'intern'];
@@ -1822,8 +1836,8 @@ class BoschHeatpump extends IPSModuleStrict
     private function CalculateStartsToday(): array
     {
         $now = [
-            'gesamt' => @$this->GetIDForIdent('B_KompressorStarts') ? (int) $this->GetValue('B_KompressorStarts') : null,
-            'ww'     => @$this->GetIDForIdent('B_WWKStartsWP') ? (int) $this->GetValue('B_WWKStartsWP') : null,
+            'gesamt' => $this->Hat('B_KompressorStarts') ? (int) $this->GetValue('B_KompressorStarts') : null,
+            'ww'     => $this->Hat('B_WWKStartsWP') ? (int) $this->GetValue('B_WWKStartsWP') : null,
         ];
         $base = json_decode($this->ReadAttributeString('StartsTag'), true) ?: [];
         $today = date('Y-m-d');
@@ -1832,7 +1846,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $changed = [];
         foreach (['gesamt' => 'B_KompressorStartsHeute', 'ww' => 'B_KompressorStartsWWHeute'] as $key => $ident) {
-            if ($now[$key] === null || !@$this->GetIDForIdent($ident)) {
+            if ($now[$key] === null || !$this->Hat($ident)) {
                 continue;
             }
             // Zaehler fehlte bisher oder wurde zurueckgesetzt -> ab jetzt zaehlen
@@ -1850,7 +1864,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         // Jahresarbeitszahl seit Inbetriebnahme: erzeugte Waerme (nrgtotal) / Strom (metertotal), beide inkl. WW, Kuehlen, Heizstab
         foreach (['B_GesamtEnergie', 'B_GesamtVerbrauch', 'B_COP'] as $ident) {
-            if (!@$this->GetIDForIdent($ident)) {
+            if (!$this->Hat($ident)) {
                 return;
             }
         }

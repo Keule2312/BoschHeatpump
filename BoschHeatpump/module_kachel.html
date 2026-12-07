@@ -314,7 +314,8 @@ const has = id => id in M;
 const val = id => (has(id) ? V[id] : undefined);
 const on = id => !!val(id);
 const isOn = id => { const v = val(id); return typeof v === 'string' ? !OFF.includes(v.trim().toLowerCase()) : !!v; };
-const num = (v, d) => Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+// fehlende oder ungueltige Werte nie als "NaN" anzeigen
+const num = (v, d) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
 const prof = id => P[M[id]?.p] || {};
 const dig = (id, v) => Math.abs(v) >= 1000 ? 0 : (prof(id).d ?? 0);
 function fmt(id, v = val(id)) {
@@ -783,7 +784,7 @@ const szText = w => `PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C
 // Ueber den ganzen Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant
 function szBereich(d) {
   const z = V.__sz;
-  if (!z || z.status !== 'fertig') {
+  if (!z || z.status !== 'fertig' || !(z.bereiche || []).length) {
     const n = z && z.bereiche ? z.bereiche.length : 0;
     return `<div class="sec"><div class="label">Über den Temperaturbereich</div><div class="muted">Das Modul sammelt im Heizbetrieb Leistung und Durchfluss je Außentemperatur (bisher ${n} von mindestens 3 Bereichen, ${num(z ? z.stunden || 0 : 0, 1)} h). Erst dann lässt sich sagen, ob eine Spreizung auch bei Kälte passt – PC0 fördert umso mehr, je kälter es ist.</div></div>`;
   }
@@ -911,7 +912,7 @@ function rechenweg(key, sp) {
   if (key === 'opt') {
     const o = sp.optimierung || {}, md = o.modell || {};
     return tab(
-      z('Modell aus den Tagen vor der ersten Änderung', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', o.basisTage + ' Heiztage · R² ' + num(md.r2 ?? 0, 2)) +
+      z('Modell aus den Tagen vor der ersten Änderung', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', (o.basisTage ?? 0) + ' Heiztage · R² ' + num(md.r2 ?? 0, 2)) +
       z('Erwarteter Heizstrom ohne Änderung', num(o.erwartet || 0, 1) + ' kWh', 'nur Tage im gelernten Wetterbereich') +
       z('− gemessener Heizstrom', num(o.gemessenIn || 0, 1) + ' kWh') +
       z('= Unterschied', num(o.kwh || 0, 1) + ' kWh') +
@@ -1072,7 +1073,7 @@ const DETAIL = {
       ${!sicher ? `<div class="hinweis info"><b>Noch nicht belastbar</b><span>Die Änderung ist kleiner als die Streuung der Tageswerte – noch einige Heiztage abwarten.</span><span class="muted"></span></div>` : ''}
       ${o.guete === 'schwach' ? `<div class="hinweis warn"><b>Modell ungenau</b><span>Die Vorher-Tage lassen sich schlecht durch das Wetter erklären (R² ${num(md.r2 ?? 0, 2)}, Streuung ${num(md.cvrmse ?? 0, 0)} %). Ergebnis mit Vorsicht lesen.</span><span class="muted"></span></div>` : ''}
       ${o.raumsollDelta !== undefined && Math.abs(o.raumsollDelta) >= 0.3 ? `<div class="hinweis info"><b>Raumsoll geändert</b><span>Im Mittel ${o.raumsollDelta > 0 ? '+' : ''}${num(o.raumsollDelta, 1)} K gegenüber vorher – das Ergebnis enthält auch diese Komfortänderung.</span><span class="muted"></span></div>` : ''}
-      <div class="rows">${zeileX('Modell vorher', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', o.basisTage + ' Heiztage · R² ' + num(md.r2 ?? 0, 2) + ' · Streuung ' + num(md.cvrmse ?? 0, 0) + ' %')}${zeileX('Vorher je Gradtag', num(o.basis, 3) + ' kWh/Kd')}${zeileX('Nachher je Gradtag', num(o.nachher, 3) + ' kWh/Kd', o.nachherTage + ' Heiztage' + (o.ausserhalb ? ' · ' + o.ausserhalb + ' außerhalb des gelernten Wetterbereichs, mit der Einsparquote hochgerechnet (' + num(o.kwhHoch || 0, 0) + ' kWh)' : ''))}</div>`;
+      <div class="rows">${zeileX('Modell vorher', num(md.a ?? 0, 2) + ' + ' + num(md.b ?? 0, 3) + ' × Gradtage', (o.basisTage ?? 0) + ' Heiztage · R² ' + num(md.r2 ?? 0, 2) + ' · Streuung ' + num(md.cvrmse ?? 0, 0) + ' %')}${zeileX('Vorher je Gradtag', num(o.basis, 3) + ' kWh/Kd')}${zeileX('Nachher je Gradtag', num(o.nachher, 3) + ' kWh/Kd', (o.nachherTage ?? 0) + ' Heiztage' + (o.ausserhalb ? ' · ' + o.ausserhalb + ' außerhalb des gelernten Wetterbereichs, mit der Einsparquote hochgerechnet (' + num(o.kwhHoch || 0, 0) + ' kWh)' : ''))}</div>`;
     }
     const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
     return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
@@ -1145,7 +1146,7 @@ const DETAIL = {
       `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
-        <li>${ab.ziel} h messen lassen – bei Fußbodenheizung eher länger. Die ersten ${ab.einschwingzeit || 6} h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>
+        <li>${ab.ziel ?? 48} h messen lassen – bei Fußbodenheizung eher länger. Die ersten ${ab.einschwingzeit || 6} h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>
         <li>Vorher die Fühler vergleichen: alle eine Stunde nebeneinanderlegen. Weicht einer ab, den Unterschied in der Instanz bei „Korrektur K“ eintragen – übliche Fühler messen nur auf ±0,5 K genau.</li>
         <li>Zuerst die Heizkurve einstellen, bis der kälteste Raum sein Soll gerade erreicht („Übernehmen“ beim Vorschlag). Die Messung beginnt danach von selbst neu.</li>
         <li>Dann zu warme Räume am Ventilunterteil oder an der Rücklaufverschraubung drosseln und beim Raum „Erledigt“ tippen – die Messung beginnt dann neu.</li>

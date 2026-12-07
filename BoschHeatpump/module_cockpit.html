@@ -242,7 +242,7 @@ const has = id => id in M, pending = {};
 const ROOM = 'T_HK1GewaehltRaumTemp', RMIN = 15, RMAX = 28, RSTEP = 0.5;
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
 
-const num = (v, d) => Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+const num = (v, d) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
 const prof = id => P[M[id]?.p] || {};
 function fmt(id, v = V[id]) {
   if (!has(id) || v === undefined || v === null) return '–';

@@ -196,7 +196,7 @@ const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.
 const has = id => id in M;
 const pending = {};
 
-function num(v, d) { return Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}); }
+function num(v, d) { return (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? '–' : Number(v).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}); }
 function prof(id) { return P[M[id]?.p] || {}; }
 function fmt(id, v = V[id]) {
   if (!has(id) || v === undefined || v === null) return '–';
