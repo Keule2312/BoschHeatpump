@@ -336,6 +336,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyBoolean('EnableEnergy', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyInteger('TileDesign', 2);
+        $this->RegisterPropertyBoolean('Animations', true);
         // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …] – Target 0 = Raumsollwert der Heizung
         $this->RegisterPropertyString('Rooms', '[]');
         $this->RegisterPropertyInteger('BalanceHours', 48);
@@ -525,6 +526,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
 
         $init = json_encode([
+            'anim'     => $this->ReadPropertyBoolean('Animations'),
             'meta'     => $meta,
             'profiles' => $profiles,
             'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung(), '__ruheBis' => (int) $this->GetBuffer('AbtauBis')],

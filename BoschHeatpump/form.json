@@ -47,6 +47,11 @@
             ]
         },
         {
+            "type": "CheckBox",
+            "name": "Animations",
+            "caption": "Animations in the tile (fan, flow, water)"
+        },
+        {
             "type": "ExpansionPanel",
             "caption": "Hydraulic balancing (room temperatures)",
             "items": [

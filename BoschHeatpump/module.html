@@ -99,6 +99,9 @@ select:focus,input:focus{border-color:var(--acc)}
 #compact{grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}#compact .card{padding:10px 12px}#compact .big{font-size:22px}#compact .meta{display:none}
 @container (max-height:340px){nav,main{display:none}#compact{display:grid!important}}
 @container (max-width:420px){.out{display:none}.big{font-size:23px}}
+
+/* Animationen in der Instanz abgeschaltet */
+html.still *,html.still *::before,html.still *::after{animation:none!important}
 </style>
 </head>
 <body>
@@ -193,6 +196,7 @@ const INIT = /*BHP_INIT*/null;
 const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+if (INIT && INIT.anim === false) document.documentElement.classList.add('still');
 const has = id => id in M;
 const pending = {};
 

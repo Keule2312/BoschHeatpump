@@ -115,6 +115,10 @@ header{display:flex;align-items:center;gap:14px;flex-shrink:0}
 [hidden]{display:none!important}
 @container (max-width:1000px){.info{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom{grid-template-columns:auto minmax(0,1fr)}.hints{grid-column:1/-1}}
 @container (max-width:680px){.stage{grid-template-columns:1fr}.info{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}.modes .mode{flex:1}.upd{display:none}}
+
+/* Animationen in der Instanz abgeschaltet */
+html.still *,html.still *::before,html.still *::after{animation:none!important}
+html.still .flow{display:none}
 </style>
 </head>
 <body>
@@ -238,6 +242,7 @@ const INIT = /*BHP_INIT*/null;
 const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat'};
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+if (INIT && INIT.anim === false) document.documentElement.classList.add('still');
 const has = id => id in M, pending = {};
 const ROOM = 'T_HK1GewaehltRaumTemp', RMIN = 15, RMAX = 28, RSTEP = 0.5;
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];

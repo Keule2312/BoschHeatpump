@@ -9,6 +9,7 @@
             "Request update": "Aktualisierung anfordern",
             "MQTT topic prefix is missing": "MQTT Topic-Prefix fehlt",
             "Tile design": "Kachel-Design",
+            "Animations in the tile (fan, flow, water)": "Animationen in der Kachel (Lüfter, Strömung, Wasser)",
             "Classic": "Klassisch",
             "Cockpit": "Cockpit",
             "Light control style": "Wie Lichtsteuerung",

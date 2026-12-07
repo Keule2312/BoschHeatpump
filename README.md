@@ -54,6 +54,7 @@ Wärmepumpe / Thermostat | Welche Geräte gelesen werden
 COP berechnen | COP aus Wärme- und Stromzählern
 Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
 Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
+Animationen | Lüfter, Strömungspunkte, Wasser im Speicher und Wärme am Heizkörper bewegen sich (Standard an); abgeschaltet steht die Grafik still
 
 __Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):
 

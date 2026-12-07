@@ -306,6 +306,9 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage svg .vlTxt .lbl,.anlage svg .rlTxt .lbl{font-size:14px;letter-spacing:.03em}
   .anlage svg .breitNur{display:none}
 }
+/* Animationen in der Instanz abgeschaltet */
+html.still *,html.still *::before,html.still *::after{animation:none!important}
+html.still .anlage .flow{display:none} html.still .anlage .radiator.warm .rad-waerme path{opacity:.5}
 @media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
 [hidden]{display:none!important}
 @media (max-width:520px){ .ctl{grid-template-columns:1fr 70px}.ctl > span{grid-column:1/-1} .rgrid{grid-template-columns:1fr 1fr;gap:8px} .scroll{padding:46px 12px 16px} }
@@ -317,6 +320,7 @@ button.sp-zahl.offen{border-color:var(--accent)}
 <script>
 const INIT = /*BHP_INIT*/null;
 const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
+if (INIT && INIT.anim === false) document.documentElement.classList.add('still');
 const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat',StromExtern:'Externe Zähler',Ersparnis:'Ersparnis'};
 const GLOW = {heat: '255,140,66', dhw: '84,172,255', cool: '72,214,198', frost: '150,190,255', ok: '92,201,143', warn: '240,164,58'};
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
@@ -655,7 +659,7 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <text class="lbl spr" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
     <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="500" y="127" width="72" height="144" rx="24"/>
-    <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M470 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 V200 H470 Z"/></g></g>
+    <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M440 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V200 H440 Z"/></g></g>
     <text x="536" y="120" text-anchor="middle" class="lbl">Speicher</text>
     <text x="536" y="206" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
     <text x="536" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
@@ -667,7 +671,7 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
 function szeneAktualisieren() {
   const s = document.getElementById('anlage'); if (!s) return;
   const q = sel => s.querySelector(sel), comp = on('B_KompressorAktiv');
-  s.querySelectorAll('[data-sv]').forEach(t => t.textContent = fmt(t.dataset.sv));
+  s.querySelectorAll('[data-sv]').forEach(t => { const w = fmt(t.dataset.sv); if (t.textContent !== w) t.textContent = w; });
   q('#sUnit').classList.toggle('spin', comp);
   q('#sLed').classList.toggle('an', comp);
   s.classList.toggle('kuehlt', on('T_HK1KuehlungAn'));
@@ -1183,6 +1187,9 @@ const DETAIL = {
 /* ---- Zeichnen ---- */
 let ansicht = null, suche = '', zuletzt = '–';
 const klein = () => !(window.innerWidth >= 300 && window.innerHeight >= 300);
+// Nur neu schreiben, wenn sich der Inhalt geaendert hat – spart Layout-Arbeit, die sonst die Animationen ruckeln laesst
+const ALT = {};
+function setze(el, html, key) { if (ALT[key] !== html) { ALT[key] = html; el.innerHTML = html; } }
 function zeichnen() {
   const el = document.getElementById('k');
   design();
@@ -1193,10 +1200,11 @@ function zeichnen() {
   if (a === 'uebersicht') {
     const u = uebersicht(), kopf0 = document.getElementById('ue-kopf');
     if (kopf0) {                       // Übersicht steht schon: Grafik bleibt stehen, nur der Rest wird neu gezeichnet
-      kopf0.innerHTML = u.kopf;
-      document.getElementById('ue-betrieb').innerHTML = u.betrieb;
-      document.getElementById('ue-unten').innerHTML = u.unten;
+      setze(kopf0, u.kopf, 'kopf');
+      setze(document.getElementById('ue-betrieb'), u.betrieb, 'betrieb');
+      setze(document.getElementById('ue-unten'), u.unten, 'unten');
     } else {
+      for (const k in ALT) delete ALT[k];
       el.innerHTML = `<div class="scroll"><div class="app ue"><div id="ue-kopf">${u.kopf}</div><div id="ue-betrieb">${u.betrieb}</div>${SZENE}<div id="ue-unten">${u.unten}</div></div></div>`;
     }
     szeneAktualisieren();
@@ -1311,8 +1319,9 @@ function handleMessage(data) {
   Object.assign(V, neu); uhr();
   const f = document.activeElement;
   if (zieht || (f && (f.tagName === 'SELECT' || f.id === 'q' || (f.tagName === 'INPUT' && f.type !== 'checkbox' && f.type !== 'range')))) { spaeter = true; return; }
-  zeichnen();
+  if (!zeichnenGeplant) zeichnenGeplant = setTimeout(() => { zeichnenGeplant = 0; requestAnimationFrame(zeichnen); }, 500);
 }
+let zeichnenGeplant = 0;
 document.addEventListener('focusout', () => { if (spaeter && !zieht) { spaeter = false; setTimeout(zeichnen, 0); } });
 // Wechselt die Kachel zwischen klein und gross (z. B. Vollbild auf/zu), beginnt sie wieder bei Karte bzw. Uebersicht – wie die Lichtsteuerung
 let warKlein = klein();
