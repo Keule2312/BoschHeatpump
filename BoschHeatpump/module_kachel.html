@@ -164,7 +164,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .spin .kk-komp{stroke:var(--ok)}
 .anlage .kk-pfeil{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .anlage .kk-dot-hi{fill:var(--kh)}.anlage .kk-dot-lo{fill:var(--kl)}
-.anlage .kkn{fill:var(--faint);font-size:8.5px;font-weight:700;letter-spacing:.08em}
+.anlage .kkn{fill:var(--faint);font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .anlage .kkp{font-size:15px;font-weight:700}
 /* Übersicht: schmal untereinander; ab Tablet quer Grafik links, Bedienung und Bereiche rechts – nutzt die volle Breite */
 .app.ue{max-width:1800px}
@@ -277,6 +277,8 @@ button.sp-zahl.offen{border-color:var(--accent)}
 .anlage .sym.an path{opacity:1}
 .anlage #symSilent.an path{stroke:var(--lock);fill:color-mix(in srgb,var(--lock) 35%,transparent)}
 .anlage #symAbtau.an path{stroke:var(--cool)}
+.anlage #symHeizen.an path{stroke:var(--heat);fill:color-mix(in srgb,var(--heat) 40%,transparent)}
+.anlage #symWW.an path{stroke:var(--dhw);fill:color-mix(in srgb,var(--dhw) 40%,transparent)}
 .anlage #symStab.an path{stroke:var(--warn);fill:color-mix(in srgb,var(--warn) 45%,transparent)}
 .anlage #symWanne.an path{stroke:var(--heat)}
 /* Schmale Kachel: Kältekreis-Messwerte ausblenden, der Kreis selbst (mit Leistung in der Mitte) bleibt */
@@ -548,10 +550,12 @@ function aussengeraet() {
   return `<g transform="translate(250 238) scale(.85) translate(-250 -238)"><g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
     <rect class="unit fuss" x="36" y="286" width="22" height="10" rx="2"/><rect class="unit fuss" x="202" y="286" width="22" height="10" rx="2"/>
     <rect class="unit" x="10" y="88" width="240" height="202" rx="16"/>
-    <g class="syms"><g class="sym" id="symSilent" transform="translate(22 96)"><title>Silentmodus</title><path d="M10 7.5A5 5 0 0 1 4.5 2 5 5 0 1 0 10 7.5z"/></g>
-    <g class="sym" id="symAbtau" transform="translate(40 96)"><title>Abtauen</title><path d="M6 0.5v11M1.2 3.2l9.6 5.6M1.2 8.8l9.6-5.6"/></g>
-    <g class="sym" id="symStab" transform="translate(58 96)"><title>Elektro-Heizstab</title><path d="M7 0.5 2.5 7h3.5l-1 4.5L10 5H6.5z"/></g>
-    <g class="sym" id="symWanne" transform="translate(76 96)"><title>Heizung Kondensatwanne / Heizband</title><path d="M1 9h10M2.5 6.5c1-1 1-2 0-3s-1-2 0-3M6 6.5c1-1 1-2 0-3s-1-2 0-3M9.5 6.5c1-1 1-2 0-3s-1-2 0-3"/></g></g>
+    <g class="syms"><g class="sym" id="symHeizen" transform="translate(22 96)"><title>Heizen</title><path d="M6 0.8C8 3.5 10 5 10 7.6A4 4 0 0 1 2 7.6C2 5.8 3.2 4.6 4 3.6 4.2 5 5 5.8 5.8 6 5.6 4 5.6 2.4 6 0.8z"/></g>
+    <g class="sym" id="symWW" transform="translate(40 96)"><title>Warmwasser</title><path d="M6 0.8C7.8 3.6 10 5.8 10 8A4 4 0 0 1 2 8C2 5.8 4.2 3.6 6 0.8z"/></g>
+    <g class="sym" id="symSilent" transform="translate(58 96)"><title>Silentmodus</title><path d="M10 7.5A5 5 0 0 1 4.5 2 5 5 0 1 0 10 7.5z"/></g>
+    <g class="sym" id="symAbtau" transform="translate(76 96)"><title>Abtauen</title><path d="M6 0.5v11M1.2 3.2l9.6 5.6M1.2 8.8l9.6-5.6"/></g>
+    <g class="sym" id="symStab" transform="translate(94 96)"><title>Elektro-Heizstab</title><path d="M7 0.5 2.5 7h3.5l-1 4.5L10 5H6.5z"/></g>
+    <g class="sym" id="symWanne" transform="translate(112 96)"><title>Heizung Kondensatwanne / Heizband</title><path d="M1 9h10M2.5 6.5c1-1 1-2 0-3s-1-2 0-3M6 6.5c1-1 1-2 0-3s-1-2 0-3M9.5 6.5c1-1 1-2 0-3s-1-2 0-3"/></g></g>
     <circle cx="239" cy="101.5" r="3" id="sLed" class="led"/>
 
     <circle class="fanring" cx="50" cy="192" r="27"/>
@@ -671,6 +675,8 @@ function szeneAktualisieren() {
   const akt = String(val('B_KompressorAktivitaet') ?? '').toLowerCase();
   const abtau = on('B_ManuelleEnteisung') || /abtau|defrost|enteis/.test(akt);
   const sym = (id, an) => q(id).classList.toggle('an', !!an);
+  sym('#symHeizen', !abtau && (on('B_HeizenAktiv') || (comp && /heiz/.test(akt))));
+  sym('#symWW', !abtau && (on('B_WarmwasserAktiv') || (comp && /warmwasser|dhw/.test(akt))));
   sym('#symSilent', has('B_Silentmodus') && val('B_Silentmodus') !== 0);
   sym('#symAbtau', abtau);
   sym('#symStab', heizstabAn());
