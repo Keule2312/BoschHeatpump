@@ -366,13 +366,18 @@ function wwModus() {
   const k = /eco\s*\+|ecoplus/.test(t) ? 'ecoplus' : /eco/.test(t) ? 'eco' : /komfort|comfort/.test(t) ? 'komfort' : b === 1 ? 'ecoplus' : b === 2 ? 'eco' : b === 3 ? 'komfort' : null;
   return k ? {k, name: WW_MODI[k][0], start: val(WW_MODI[k][1]), stopp: val(WW_MODI[k][2])} : null;
 }
+// Abtauen und 10 min danach: Momentanwerte (Spreizung, Durchfluss, Heizstab) sind dann nicht aussagekraeftig
+const abtauRuhe = () => /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || on('B_ManuelleEnteisung') || (V.__ruheBis || 0) * 1000 > Date.now();
+// Heizstab: Der Status-Wert hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
+const heizstabAn = () => on('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(fmt('B_Zusatzheizerstatus')).toLowerCase()));
 function hinweise() {
+  const ruhe = abtauRuhe();
   const k = kennzahlen(), h = [], pr = val('B_Systemdruck'), wt = val('B_WWKInternTemp'), wm = wwModus(), ws = wm ? wm.start : undefined;
   if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv', '']);
   if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
   if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
   const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1');
-  if (on('B_HeizenAktiv') && q0 > 0 && q1 > 0) {
+  if (!ruhe && on('B_HeizenAktiv') && q0 > 0 && q1 > 0) {
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · WP schaltet früher ab']);
     else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Spreizungs-Assistent unter Wärmepumpe']);
   }
@@ -382,8 +387,8 @@ function hinweise() {
   if (k.takt !== null && k.takt < 1) h.push(['warn', 'Kompressor taktet häufig', 'mittlere Laufzeit ' + num(k.takt * 60, 0) + ' min je Start']);
   const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute');
   if (sh !== undefined && sh > 12) h.push(['info', 'Viele Kompressorstarts heute', sh + (shw ? ' · davon ' + shw + ' Warmwasser' : '')]);
-  if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
-  if (on('B_HeizenAktiv') && on('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
+  if (!ruhe && heizstabAn()) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
+  if (!ruhe && on('B_HeizenAktiv') && on('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
   if (wt !== undefined && ws !== undefined && wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden')) h.push(['info', 'Warmwasser unter Starttemperatur, lädt aber nicht', num(wt, 1) + ' °C · Start ' + wm.name + ' ' + num(ws, 0) + ' °C']);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', 'Arbeitszahl Heizen niedrig', num(k.copH, 2)]);
   if (on('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv', '']);
@@ -627,7 +632,7 @@ function szeneAktualisieren() {
   const sym = (id, an) => q(id).classList.toggle('an', !!an);
   sym('#symSilent', has('B_Silentmodus') && val('B_Silentmodus') !== 0);
   sym('#symAbtau', abtau);
-  sym('#symStab', isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus'));
+  sym('#symStab', heizstabAn());
   sym('#symWanne', on('B_KondensatwanneHeizung') || on('B_Heizband'));
   q('#sKkFlow').classList.toggle('on', comp && !abtau);
   q('#sKkP').textContent = abtau ? 'Abtauen' : comp ? fmt('B_Kompressorleistung') : 'Standby';
@@ -696,7 +701,7 @@ function szDaten() {
   const tc0 = val('B_TC0'), tc3 = val('B_TC3') || val('B_TC1'), t0 = val('B_VorlaufAktuell'), p = (val('B_Kompressorleistung') || 0) * 1000;
   const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
   const fbh = val('T_HK1Heizungstyp') === 3, ww = on('B_WarmwasserAktiv') || on('B_WWKLaden');
-  const gueltig = q0 > 0 && q1 > 0 && p > 0 && tc0 !== undefined && tc3 && !ww;
+  const gueltig = q0 > 0 && q1 > 0 && p > 0 && tc0 !== undefined && tc3 && !ww && !abtauRuhe();
   const d = {tc0, tc3, t0, p, q0, q1, soll, fbh, ww, gueltig, ist: tc3 && tc0 !== undefined ? tc3 - tc0 : null};
   if (!gueltig) return d;
   d.verhaeltnis = q0 / q1;
@@ -773,7 +778,7 @@ function szAssistent() {
   const r = (a, b, c = '') => zeileX(a, b, c);
   let inhalt;
   if (!d.gueltig) {
-    inhalt = `<div class="muted">${d.ww ? 'Gerade läuft Warmwasser – ausgewertet wird nur der Heizbetrieb.' : 'Aussagekräftig erst im eingeschwungenen Heizbetrieb (Kompressor seit mindestens 10 Minuten an).'} Einstellen kannst du trotzdem.</div>`;
+    inhalt = `<div class="muted">${abtauRuhe() ? 'Abtauen oder kurz danach – ausgewertet wird erst 10 Minuten nach dem Abtauen.' : d.ww ? 'Gerade läuft Warmwasser – ausgewertet wird nur der Heizbetrieb.' : 'Aussagekräftig erst im eingeschwungenen Heizbetrieb (Kompressor seit mindestens 10 Minuten an).'} Einstellen kannst du trotzdem.</div>`;
   } else {
     const ampel = d.verhaeltnis < 0.85 || d.verhaeltnis > 1.15 ? 'warn' : 'ok';
     inhalt = `<div class="rows">${r('Spreizung WP-Kreis (TC3 − TC0)', num(d.ist, 1) + ' K', 'Soll ' + num(d.soll, 1) + ' K')}
@@ -1004,7 +1009,7 @@ const DETAIL = {
     const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen · Warmwasser unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen (nicht beim Abtauen und 10 min danach) · Warmwasser unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
   },
   sp() {
     const sp = V.__sp || {};

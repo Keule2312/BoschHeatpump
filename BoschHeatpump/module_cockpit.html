@@ -470,8 +470,9 @@ function hints(k) {
   if (k.pr !== undefined && k.pr < 1) h.push(['warn', `Systemdruck niedrig <em>· ${fmt('B_Systemdruck')}</em>`]);
   if (k.pr !== undefined && k.pr > 2.5) h.push(['warn', `Systemdruck hoch <em>· ${fmt('B_Systemdruck')}</em>`]);
   if (k.sph !== null && k.sph < 1) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph * 60, 0)} min je Start</em>`]);
-  if (isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus')) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
-  if (val('B_HeizenAktiv') && val('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
+  const ruhe = /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || (V.__ruheBis || 0) * 1000 > Date.now();
+  if (!ruhe && (val('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(val('B_Zusatzheizerstatus')).toLowerCase())))) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
+  if (!ruhe && val('B_HeizenAktiv') && val('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
   const ws = val('B_WWKGewaehltTemp');
   if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', `Arbeitszahl Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);

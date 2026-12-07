@@ -527,7 +527,7 @@ class BoschHeatpump extends IPSModuleStrict
         $init = json_encode([
             'meta'     => $meta,
             'profiles' => $profiles,
-            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()],
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung(), '__ruheBis' => (int) $this->GetBuffer('AbtauBis')],
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $file = match ($this->ReadPropertyInteger('TileDesign')) {
@@ -781,6 +781,7 @@ class BoschHeatpump extends IPSModuleStrict
             $changed[] = $ident;
         }
         $changed = array_values(array_unique($changed));
+        $this->AbtauMerken();
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
             $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
@@ -809,6 +810,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $values = $this->CollectValues(array_unique($idents));
         if (!empty($values)) {
+            $values['__ruheBis'] = (int) $this->GetBuffer('AbtauBis');
             $this->UpdateVisualizationValue(json_encode($values, JSON_UNESCAPED_UNICODE));
         }
     }
@@ -975,10 +977,24 @@ class BoschHeatpump extends IPSModuleStrict
      * Kompressor laeuft seit mindestens 10 Minuten: erst dann sind Leistung, Spreizung und COP aussagekraeftig
      * (Anlaufphase: Verdichter, Waermetauscher und Wasser noch nicht im Gleichgewicht).
      */
+    /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
+    private function AbtauRuhe(): bool
+    {
+        return time() < (int) $this->GetBuffer('AbtauBis');
+    }
+
+    private function AbtauMerken(): void
+    {
+        $akt = @$this->GetIDForIdent('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        if (preg_match('/abtau|defrost|enteis/', $akt) || (@$this->GetIDForIdent('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'))) {
+            $this->SetBuffer('AbtauBis', (string) (time() + 600));
+        }
+    }
+
     private function Eingeschwungen(): bool
     {
         $id = @$this->GetIDForIdent('B_KompressorAktiv');
-        if (!$id || !$this->GetValue('B_KompressorAktiv')) {
+        if (!$id || !$this->GetValue('B_KompressorAktiv') || $this->AbtauRuhe()) {
             return false;
         }
         // Startzeit = letzte Aenderung der Variable "Kompressor aktiv" (uebersteht Modul-Updates und Neustarts)
