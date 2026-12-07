@@ -276,6 +276,9 @@ class BoschHeatpump extends IPSModuleStrict
     private const ABGLEICH_TAKT = 600;        // Sekunden zwischen zwei Messungen der Raumtemperaturen
     private const ABGLEICH_EINSCHWINGEN = 6;  // Stunden nach einer Aenderung, die nicht mitgezaehlt werden
     private const ABGLEICH_MAX_ALTER = 3;     // Stunden: aeltere Fuehlerwerte gelten als ausgefallen
+    private const ARCHIV_MODUL = '{43192F0B-135B-4CE7-A0A7-1475603F3060}';   // Archivsteuerung
+    private const ARCHIV_TAGE_ABGLEICH = 14;  // Tage, die der Abgleich hoechstens zurueckschaut
+    private const ARCHIV_TAGE_BILANZ = 730;   // Tage, die die Energie-Bilanz hoechstens nachfuellt
     private const MQTT_SERVER = '{C6D2AEB3-6E1F-4B2E-8E69-3A1A00246850}';
 
     // Name => [Typ, Icon, Suffix, Min, Max, Schritt, Nachkommastellen]
@@ -337,6 +340,9 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyInteger('TileDesign', 2);
         $this->RegisterPropertyBoolean('Animations', true);
+        $this->RegisterPropertyBoolean('UseArchive', true);
+        $this->RegisterAttributeInteger('AbgleichNeustart', 0);
+        $this->RegisterTimer('ArchivTimer', 0, 'BHP_ArchivEinlesen($_IPS[\'TARGET\']);');
         // Hydraulischer Abgleich: [{"Name":"…","Variable":12345,"Target":20.5}, …] – Target 0 = Raumsollwert der Heizung
         $this->RegisterPropertyString('Rooms', '[]');
         $this->RegisterPropertyInteger('BalanceHours', 48);
@@ -427,6 +433,9 @@ class BoschHeatpump extends IPSModuleStrict
 
         $this->ScheduleNewDay();
         $this->SetTimerInterval('AbgleichTimer', count($this->AbgleichRooms()) > 0 ? self::ABGLEICH_TAKT * 1000 : 0);
+        // Verlauf aus dem Archiv kurz nach dem Speichern einlesen (nicht im ApplyChanges selbst: kann einige Sekunden dauern)
+        $this->SetBuffer('AbgleichArchiv', '');
+        $this->SetTimerInterval('ArchivTimer', $this->ReadPropertyBoolean('UseArchive') ? 30 * 1000 : 0);
 
         $interval = $this->ReadPropertyInteger('UpdateInterval');
         $this->SetTimerInterval('UpdateTimer', $interval > 0 ? $interval * 1000 : 0);
@@ -631,6 +640,8 @@ class BoschHeatpump extends IPSModuleStrict
                 'raeume' => array_map(static fn ($r) => array_intersect_key($r, array_flip(['name', 'var', 'stufe', 'empf'])), $e['raeume'])]));
         }
         $this->WriteAttributeString('Abgleich', '{}');
+        $this->WriteAttributeInteger('AbgleichNeustart', time());
+        $this->SetBuffer('AbgleichArchiv', '');
         $this->AbgleichSample();
     }
 
@@ -698,6 +709,9 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $this->WriteAttributeString('StartsTag', '{}');
         $this->PushValues($this->CalculateStartsToday());
+        if ($this->Archiv() > 0) {
+            $this->ArchivTageNachfuellen();   // Tage ergaenzen, an denen Symcon nicht lief
+        }
         $this->ScheduleNewDay();
     }
 
@@ -1079,12 +1093,17 @@ class BoschHeatpump extends IPSModuleStrict
     /** Laeuft gerade eine Absenkung? Nur im Automatikbetrieb (Zeitprogramm): gewaehltes Raum-Soll unter dem Komfort-Soll */
     private function Absenkung(): bool
     {
-        if (!$this->Hat('T_HK1Betriebsart') || $this->GetValue('T_HK1Betriebsart') !== 2
-            || !$this->Hat('T_HK1Komforttemperatur') || !$this->Hat('T_HK1GewaehltRaumTemp')) {
+        return self::AbsenkungPruefen(fn (string $ident) => $this->Hat($ident) ? $this->GetValue($ident) : null);
+    }
+
+    private static function AbsenkungPruefen(callable $wert): bool
+    {
+        $modus = $wert('T_HK1Betriebsart');
+        if ($modus === null || (int) $modus !== 2 || $wert('T_HK1Komforttemperatur') === null || $wert('T_HK1GewaehltRaumTemp') === null) {
             return false;
         }
-        $komfort = (float) $this->GetValue('T_HK1Komforttemperatur');
-        $gewaehlt = (float) $this->GetValue('T_HK1GewaehltRaumTemp');
+        $komfort = (float) $wert('T_HK1Komforttemperatur');
+        $gewaehlt = (float) $wert('T_HK1GewaehltRaumTemp');
         return $komfort >= 5 && $gewaehlt >= 5 && $gewaehlt < $komfort - 0.2;
     }
 
@@ -1106,8 +1125,14 @@ class BoschHeatpump extends IPSModuleStrict
     /** Nur in der Heizzeit messen: nicht aus, nicht Sommer, nicht abwesend/Urlaub */
     private function AbgleichHeizzeit(): bool
     {
-        $wert = fn (string $ident) => $this->Hat($ident) ? $this->GetValue($ident) : null;
-        if ($wert('T_HK1Betriebsart') === 0 || $wert('T_Abwesend') || $wert('T_HK1Urlaubsmodus')) {
+        return self::HeizzeitPruefen(fn (string $ident) => $this->Hat($ident) ? $this->GetValue($ident) : null);
+    }
+
+    /** Heizzeit anhand eines Wertelieferanten (aktuelle Werte oder ein Zeitpunkt aus dem Archiv) */
+    private static function HeizzeitPruefen(callable $wert): bool
+    {
+        $modus = $wert('T_HK1Betriebsart');
+        if (($modus !== null && (int) $modus === 0) || !empty($wert('T_Abwesend')) || !empty($wert('T_HK1Urlaubsmodus'))) {
             return false;
         }
         if (str_contains(mb_strtolower((string) $wert('T_HK1Sommerbetrieb')), 'sommer')) {
@@ -1124,7 +1149,7 @@ class BoschHeatpump extends IPSModuleStrict
         if (!$rooms) {
             return ['status' => 'keine'];
         }
-        $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
+        $data = $this->AbgleichArchivDaten() ?? (json_decode($this->ReadAttributeString('Abgleich'), true) ?: []);
         if (($data['v'] ?? 1) < 3) {
             $data = [];   // Messung aus aelterer Version: wird beim naechsten Messtakt verworfen, schon jetzt nicht mehr anzeigen
         }
@@ -1141,6 +1166,8 @@ class BoschHeatpump extends IPSModuleStrict
             'ziel'    => $ziel,
             'seit'    => $data['start'] ?? null,
             'aussen'  => $n > 0 ? round($data['aussen'] / $n, 1) : null,
+            'quelle'  => $data['quelle'] ?? 'eigen',
+            'von'     => $data['von'] ?? null,
             'heizungSoll' => $this->Hat('T_HK1GewaehltRaumTemp') ? round((float) $this->GetValue('T_HK1GewaehltRaumTemp'), 1) : null,
             'raeume'  => [],
             'verlauf' => array_reverse(array_slice(json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [], -10)),
@@ -1602,7 +1629,11 @@ class BoschHeatpump extends IPSModuleStrict
         if ($id <= 0 || !IPS_VariableExists($id)) {
             return null;
         }
-        $p = (float) GetValue($id);
+        return $this->StrompreisAus((float) GetValue($id));
+    }
+
+    private function StrompreisAus(float $p): float
+    {
         return $this->ReadPropertyInteger('PriceElectricityUnit') === 1 ? $p / 100 : $p;
     }
 
@@ -1657,7 +1688,11 @@ class BoschHeatpump extends IPSModuleStrict
         if ($id <= 0 || !IPS_VariableExists($id)) {
             return null;
         }
-        $p = (float) GetValue($id);
+        return $this->OelpreisJeKWhAus((float) GetValue($id));
+    }
+
+    private function OelpreisJeKWhAus(float $p): float
+    {
         $hw = max(1.0, $this->ReadPropertyFloat('OilCalorific'));
         return match ($this->ReadPropertyInteger('PriceOilUnit')) {
             1       => $p / 100 / $hw,   // ct/Liter
@@ -1860,8 +1895,406 @@ class BoschHeatpump extends IPSModuleStrict
         $res['optimierung'] = $this->Optimierung($tage);
         $res['diag'] = $b['diag'] ?? null;
         $res['preisWarnungen'] = $res['preise'] ? $this->PreisWarnungen() : [];
+        $res['archiv'] = $b['archiv'] ?? null;
         $res['tank'] = ['modus' => $this->ReadPropertyInteger('OilPurchaseMode'), 'fuellung' => $this->ReadPropertyInteger('OilFillLiters')] + ($b['tank'] ?? []);
         return $res;
+    }
+
+    // =========================================================================
+    // Symcon-Archiv: Verlauf geloggter Variablen fuer Abgleich und Ersparnis
+    // =========================================================================
+
+    /** Instanz der Archivsteuerung (0 = keine oder in der Instanz abgeschaltet) */
+    private function Archiv(): int
+    {
+        if (!$this->ReadPropertyBoolean('UseArchive')) {
+            return 0;
+        }
+        $liste = IPS_GetInstanceListByModuleID(self::ARCHIV_MODUL);
+        return $liste[0] ?? 0;
+    }
+
+    private function Geloggt(int $var): bool
+    {
+        $a = $this->Archiv();
+        return $a > 0 && $var > 0 && IPS_VariableExists($var) && (bool) @AC_GetLoggingStatus($a, $var);
+    }
+
+    private function EigeneID(string $ident): int
+    {
+        return $this->Hat($ident) ? (int) IPS_GetObjectIDByIdent($ident, $this->InstanceID) : 0;
+    }
+
+    /** Geloggte Rohwerte aufsteigend [[Zeit, Wert], ...], inklusive des letzten Werts vor $von */
+    private function ArchivWerte(int $var, int $von, int $bis): array
+    {
+        $a = $this->Archiv();
+        $werte = [];
+        $ende = $bis;
+        for ($seite = 0; $seite < 20; $seite++) {   // je Abfrage hoechstens 10000 Eintraege
+            $teil = @AC_GetLoggedValues($a, $var, $von, $ende, 10000);
+            if (!is_array($teil) || !$teil) {
+                break;
+            }
+            foreach ($teil as $e) {
+                $werte[] = [(int) $e['TimeStamp'], $e['Value']];
+            }
+            if (count($teil) < 10000) {
+                break;
+            }
+            $ende = (int) min(array_column($teil, 'TimeStamp')) - 1;
+        }
+        $vor = @AC_GetLoggedValues($a, $var, 0, $von - 1, 1);
+        if (is_array($vor) && $vor) {
+            $werte[] = [(int) $vor[0]['TimeStamp'], $vor[0]['Value']];
+        }
+        usort($werte, static fn (array $x, array $y): int => $x[0] <=> $y[0]);
+        return $werte;
+    }
+
+    /** Wert je Rasterzeitpunkt: zuletzt geloggter Wert davor (null = noch keiner) */
+    private static function AmRaster(array $werte, array $raster): array
+    {
+        $out = [];
+        $i = 0;
+        $n = count($werte);
+        $akt = null;
+        foreach ($raster as $t) {
+            while ($i < $n && $werte[$i][0] <= $t) {
+                $akt = $werte[$i][1];
+                $i++;
+            }
+            $out[] = $akt;
+        }
+        return $out;
+    }
+
+    /** Tageswerte aus den aggregierten Daten: ['Y-m-d' => Zuwachs] (Zaehler) */
+    private function ArchivTagesZuwachs(int $var, int $von, int $bis): array
+    {
+        $a = $this->Archiv();
+        $zeilen = @AC_GetAggregatedValues($a, $var, 1, $von, $bis, 0);
+        if (!is_array($zeilen)) {
+            return [];
+        }
+        usort($zeilen, static fn (array $x, array $y): int => $x['TimeStamp'] <=> $y['TimeStamp']);
+        $zaehler = (int) @AC_GetAggregationType($a, $var) === 1;
+        $out = [];
+        $vorher = null;
+        $vorherTag = null;
+        foreach ($zeilen as $z) {
+            $tag = date('Y-m-d', (int) $z['TimeStamp']);
+            if ($zaehler) {
+                $out[$tag] = (float) $z['Avg'];   // Aggregation "Zaehler": Avg ist der Zuwachs des Tages
+                continue;
+            }
+            // Aggregation "Standard": Zuwachs = Tageshoechststand minus Hoechststand des Vortags (nur bei lueckenlosen Tagen)
+            if ($vorher !== null && $vorherTag === date('Y-m-d', strtotime($tag . ' -1 day'))) {
+                $out[$tag] = (float) $z['Max'] - $vorher;
+            }
+            $vorher = (float) $z['Max'];
+            $vorherTag = $tag;
+        }
+        return $out;
+    }
+
+    /** Tagesmittel aus den aggregierten Daten: ['Y-m-d' => Mittelwert] */
+    private function ArchivTagesMittel(int $var, int $von, int $bis): array
+    {
+        $zeilen = @AC_GetAggregatedValues($this->Archiv(), $var, 1, $von, $bis, 0);
+        $out = [];
+        foreach (is_array($zeilen) ? $zeilen : [] as $z) {
+            $out[date('Y-m-d', (int) $z['TimeStamp'])] = (float) $z['Avg'];
+        }
+        return $out;
+    }
+
+    /** Letzte Aenderung, nach der der Abgleich neu messen muss (Ventil, Heizkurve, Sollwert, Neustart) */
+    private function AbgleichLetzteAenderung(): int
+    {
+        $t = $this->ReadAttributeInteger('AbgleichNeustart');
+        foreach (json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [] as $l) {
+            if (in_array($l['art'] ?? '', ['ventil', 'kurve'], true)) {
+                $t = max($t, (int) $l['t']);
+            }
+        }
+        return $t;
+    }
+
+    /** Aenderungen an Heizkurve oder Sollwert, die vor dem Modul passiert sind, stehen nur im Archiv */
+    private function ArchivKurvenAenderung(int $seit): int
+    {
+        $modus = $this->Hat('T_HK1Betriebsart') ? $this->GetValue('T_HK1Betriebsart') : null;
+        $idents = ['T_HK1Auslegungstemperatur', 'T_HK1Fusspunkt', 'T_HK1Temperaturanhebung',
+            match ($modus) { 1 => 'T_HK1ManuelleTemp', 2 => 'T_HK1Komforttemperatur', default => 'T_HK1GewaehltRaumTemp' }];
+        $t = 0;
+        foreach ($idents as $ident) {
+            $id = $this->EigeneID($ident);
+            if (!$this->Geloggt($id)) {
+                continue;
+            }
+            $werte = $this->ArchivWerte($id, $seit, time());
+            for ($i = 1, $n = count($werte); $i < $n; $i++) {
+                if ($werte[$i][0] >= $seit && abs((float) $werte[$i][1] - (float) $werte[$i - 1][1]) > 0.01) {
+                    $t = max($t, $werte[$i][0]);
+                }
+            }
+        }
+        return $t;
+    }
+
+    /**
+     * Abgleich aus dem Archiv: dieselbe Auswertung wie die eigene Messung (10-Minuten-Raster, nur Heizzeit,
+     * keine Absenkphasen, Einschwingzeit nach Aenderungen), aber rueckwirkend bis 14 Tage.
+     * null = nicht moeglich (Archiv aus oder nicht alle Raumfuehler geloggt) -> eigene Messung.
+     */
+    private function AbgleichArchivDaten(): ?array
+    {
+        $rooms = $this->AbgleichRooms();
+        if (!$rooms || $this->Archiv() === 0) {
+            return null;
+        }
+        foreach ($rooms as $room) {
+            if (!$this->Geloggt((int) $room['Variable'])) {
+                return null;
+            }
+        }
+        $jetzt = time();
+        $aenderung = $this->AbgleichLetzteAenderung();
+        $schluessel = $aenderung . '/' . $this->AbgleichKurve() . '/' . md5($this->ReadPropertyString('Rooms')) . '/' . $this->Einschwingzeit();
+        $cache = json_decode($this->GetBuffer('AbgleichArchiv'), true) ?: [];
+        if (($cache['k'] ?? '') === $schluessel && $jetzt - (int) ($cache['t'] ?? 0) < self::ABGLEICH_TAKT) {
+            return $cache['d'];
+        }
+        $grenze = $jetzt - self::ARCHIV_TAGE_ABGLEICH * 86400;
+        $aenderung = max($aenderung, $this->ArchivKurvenAenderung($grenze));
+        $start = max($aenderung, $grenze);
+        $ab = $aenderung > $grenze ? $aenderung + $this->Einschwingzeit() * 3600 : $grenze;
+        $data = ['v' => 3, 'quelle' => 'archiv', 'start' => $start, 'kurve' => $this->AbgleichKurve(), 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
+        if ($ab >= $jetzt) {
+            $data['einschwingen'] = true;
+        } else {
+            $erstes = $ab - $ab % self::ABGLEICH_TAKT + self::ABGLEICH_TAKT;
+            $raster = $erstes <= $jetzt ? range($erstes, $jetzt, self::ABGLEICH_TAKT) : [];
+            // Bedingungen aus dem Verlauf; nicht geloggte Einstellungen mit ihrem aktuellen Wert
+            $reihen = [];
+            foreach (['T_HK1Betriebsart', 'T_Abwesend', 'T_HK1Urlaubsmodus', 'T_HK1Sommerbetrieb', 'T_GedaempfteAussen', 'B_Aussentemperatur',
+                'T_HK1Sommertemperatur', 'T_HK1Komforttemperatur', 'T_HK1GewaehltRaumTemp'] as $ident) {
+                if (!$this->Hat($ident)) {
+                    continue;
+                }
+                $id = $this->EigeneID($ident);
+                $reihen[$ident] = $this->Geloggt($id) ? self::AmRaster($this->ArchivWerte($id, $ab, $jetzt), $raster)
+                    : array_fill(0, count($raster), $this->GetValue($ident));
+            }
+            $raum = [];
+            foreach ($rooms as $room) {
+                $raum[(int) $room['Variable']] = self::AmRaster($this->ArchivWerte((int) $room['Variable'], $ab, $jetzt), $raster);
+            }
+            $nachAbsenkung = max(2, intdiv($this->Einschwingzeit(), 4)) * 3600;
+            $absenkBis = 0;
+            foreach ($raster as $k => $t) {
+                $wert = static fn (string $i) => $reihen[$i][$k] ?? null;
+                if (self::AbsenkungPruefen($wert)) {
+                    $absenkBis = $t + $nachAbsenkung;
+                }
+                if (!self::HeizzeitPruefen($wert) || $t < $absenkBis) {
+                    continue;
+                }
+                $data['n']++;
+                $data['aussen'] += (float) ($wert('B_Aussentemperatur') ?? 0.0);
+                foreach ($rooms as $room) {
+                    $id = (int) $room['Variable'];
+                    if ($raum[$id][$k] === null) {
+                        continue;
+                    }
+                    $eigen = (float) ($room['Target'] ?? 0);
+                    $soll = $eigen > 0 ? $eigen : (float) ($wert('T_HK1GewaehltRaumTemp') ?? 20.5);
+                    if ($soll < 5 || $soll > 30) {
+                        continue;
+                    }
+                    $ist = (float) $raum[$id][$k] + (float) ($room['Offset'] ?? 0);
+                    $key = (string) $id;
+                    $data['raeume'][$key] ??= ['summe' => 0.0, 'abw' => 0.0, 'soll' => 0.0, 'n' => 0];
+                    $data['raeume'][$key]['summe'] += $ist;
+                    $data['raeume'][$key]['abw'] += $ist - $soll;
+                    $data['raeume'][$key]['soll'] += $soll;
+                    $data['raeume'][$key]['n']++;
+                }
+            }
+            $data['von'] = $raster[0] ?? $ab;
+        }
+        if (!$this->AbgleichHeizzeit()) {
+            $data['pause'] = true;
+        } elseif ($this->Absenkung()) {
+            $data['absenkung'] = true;
+        }
+        $this->SetBuffer('AbgleichArchiv', json_encode(['k' => $schluessel, 't' => $jetzt, 'd' => $data]));
+        return $data;
+    }
+
+    /** Verlauf aus dem Archiv einlesen (Button, einmal nach dem Speichern und taeglich fuer fehlende Tage) */
+    public function ArchivEinlesen(): string
+    {
+        $this->SetTimerInterval('ArchivTimer', 0);
+        $this->SetBuffer('AbgleichArchiv', '');
+        $text = $this->ArchivTageNachfuellen();
+        $ab = $this->AbgleichAuswertung();
+        $text .= "\n" . (($ab['quelle'] ?? '') === 'archiv'
+            ? 'Hydraulischer Abgleich: aus dem Archiv (' . $ab['stunden'] . ' h Heizzeit ausgewertet)'
+            : 'Hydraulischer Abgleich: eigene Messung (' . ($this->Archiv() === 0 ? 'Archiv nicht genutzt' : 'nicht alle Raumfühler werden geloggt') . ')');
+        $this->SendDebug('Archiv', $text, 0);
+        $this->UpdateVisualizationValue(json_encode(['__ab' => $ab, '__sp' => $this->SparAuswertung()], JSON_UNESCAPED_UNICODE));
+        return trim($text);
+    }
+
+    /**
+     * Fehlende Tage der Energie-Bilanz (bis 2 Jahre zurueck) aus Tageswerten des Archivs ergaenzen:
+     * Waerme, Strom, Aussentemperatur und Raumsoll fuer die Optimierungsauswertung; Kosten nur,
+     * wenn auch beide Preisvariablen geloggt sind. Vorhandene Tage werden nie ueberschrieben.
+     */
+    private function ArchivTageNachfuellen(): string
+    {
+        if ($this->Archiv() === 0) {
+            return 'Archiv: nicht verfügbar oder in der Instanz abgeschaltet';
+        }
+        $id = fn (string $ident): int => $this->EigeneID($ident);
+        $extern = $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0;
+        $fehlt = [];
+        foreach (['B_HeizenEnergie' => 'Energie Heizen', 'B_Aussentemperatur' => 'Außentemperatur'] + ($extern ? [] : ['B_GesamtVerbrauch' => 'Gesamtverbrauch']) as $ident => $name) {
+            if (!$this->Geloggt($id($ident))) {
+                $fehlt[] = $name;
+            }
+        }
+        foreach ($extern ? $this->Zaehler() : [] as $z) {
+            if (!$this->Geloggt((int) $z['Energy'])) {
+                $fehlt[] = 'Zähler ' . ($z['Name'] ?? '');
+            }
+        }
+        if ($fehlt) {
+            return 'Energie-Verlauf: nicht übernommen – bitte loggen: ' . implode(', ', $fehlt);
+        }
+        $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
+        $heute = strtotime('today');
+        $fehlend = [];
+        for ($i = self::ARCHIV_TAGE_BILANZ; $i >= 1; $i--) {
+            $d = date('Y-m-d', strtotime('-' . $i . ' days', $heute));
+            if (!isset($tage[$d])) {
+                $fehlend[] = $d;
+            }
+        }
+        if (!$fehlend) {
+            return 'Energie-Verlauf: vollständig';
+        }
+        $von = strtotime($fehlend[0] . ' -3 days');
+        $bis = $heute - 1;
+        $zuwachs = fn (string $ident): array => $this->Geloggt($id($ident)) ? $this->ArchivTagesZuwachs($id($ident), $von, $bis) : [];
+        $dH = $zuwachs('B_HeizenEnergie');
+        $dW = $zuwachs('B_WWKEnergie');
+        $dI = $zuwachs('B_GesamtVerbrauch');
+        $dKH = $zuwachs('B_VerbrauchKompHeizen');
+        $dEH = $zuwachs('B_VerbrauchEHeizer');
+        $dK = $zuwachs('B_VerbrauchKompKuehlen');
+        $heizStrom = $this->Geloggt($id('B_VerbrauchKompHeizen'));
+        $dX = [];
+        $dXn = [];
+        foreach ($extern ? $this->Zaehler() : [] as $z) {
+            $f = (int) ($z['Unit'] ?? 0) === 1 ? 0.001 : 1.0;
+            foreach ($this->ArchivTagesZuwachs((int) $z['Energy'], $von, $bis) as $d => $v) {
+                $dX[$d] = ($dX[$d] ?? 0.0) + $v * $f;
+                $dXn[$d] = ($dXn[$d] ?? 0) + 1;
+            }
+        }
+        $mA = $this->ArchivTagesMittel($id('B_Aussentemperatur'), $von, $bis);
+        $mR = $this->Geloggt($id('T_HK1GewaehltRaumTemp')) ? $this->ArchivTagesMittel($id('T_HK1GewaehltRaumTemp'), $von, $bis) : [];
+        // Preise (nur wenn geloggt): Strom je Tag, Heizoel je Liter
+        $pe = [];
+        $po = [];
+        if ($this->Geloggt($this->ReadPropertyInteger('PriceElectricityVar')) && $this->Geloggt($this->ReadPropertyInteger('PriceOilVar'))) {
+            foreach ($this->ArchivTagesMittel($this->ReadPropertyInteger('PriceElectricityVar'), strtotime('-365 days', $von), $bis) as $d => $v) {
+                $pe[$d] = $this->StrompreisAus($v);
+            }
+            foreach ($this->ArchivTagesMittel($this->ReadPropertyInteger('PriceOilVar'), strtotime('-365 days', $von), $bis) as $d => $v) {
+                $po[$d] = $this->OelpreisJeKWhAus($v) * max(1.0, $this->ReadPropertyFloat('OilCalorific'));
+            }
+            ksort($po);
+        }
+        $tank = $this->ReadPropertyInteger('OilPurchaseMode') === 1;
+        $abschlag = min(50, max(0, $this->ReadPropertyFloat('HeatSafety'))) / 100;
+        $eta = max(0.3, $this->ReadPropertyFloat('OilEfficiency') / 100);
+        $hw = max(1.0, $this->ReadPropertyFloat('OilCalorific'));
+        $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
+        $neu = 0;
+        $mitKosten = 0;
+        $erster = null;
+        foreach ($fehlend as $d) {
+            if (!isset($dH[$d], $mA[$d])) {
+                continue;
+            }
+            $dElInt = $dI[$d] ?? 0.0;
+            $dEl = $extern ? (($dXn[$d] ?? 0) === count($this->Zaehler()) ? $dX[$d] : null) : ($dI[$d] ?? null);
+            if ($dEl === null) {
+                continue;
+            }
+            $dHeat = $dH[$d] + ($dW[$d] ?? 0.0);
+            if ($dHeat < 0 || $dEl < 0 || $dH[$d] < 0 || $dHeat > 1000 || $dEl > 300) {
+                continue;   // Zaehlertausch, Neustart oder unplausibel
+            }
+            $faktor = $extern && $dElInt > 0 ? $dEl / $dElInt : 1.0;
+            $e = max(0.0, $dEl - max(0.0, $dK[$d] ?? 0.0) * $faktor);
+            $eh = $heizStrom && $dElInt > 0 ? $dEl * min(1.0, max(0.0, ($dKH[$d] ?? 0.0) + ($dEH[$d] ?? 0.0)) / $dElInt)
+                : ($dHeat > 0 ? $e * $dH[$d] / $dHeat : 0.0);
+            $tag = ['w' => $dHeat, 'wh' => $dH[$d], 'e' => $e, 'eh' => $eh, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => $mA[$d] * 96, 'tn' => 96, 'a' => 1];
+            if (isset($mR[$d])) {
+                $tag['rs'] = $mR[$d];
+                $tag['rn'] = 1;
+            }
+            // Oelpreis: Tagespreis bzw. beim Tankkauf (zurueckhaltend) der guenstigste Tagespreis der 12 Monate davor
+            $pO = null;
+            if ($tank) {
+                $abTag = date('Y-m-d', strtotime($d . ' -365 days'));
+                foreach ($po as $k => $v) {
+                    if ($k > $d) {
+                        break;
+                    }
+                    if ($k >= $abTag && $v > 0) {
+                        $pO = $pO === null ? $v : min($pO, $v);
+                    }
+                }
+            } else {
+                $pO = $po[$d] ?? null;
+            }
+            $pE = $pe[$d] ?? null;
+            if ($pE !== null && $pO !== null && $pE >= 0.03 && $pE <= 2 && $pO >= 0.3 && $pO <= 3) {
+                $wv = $dHeat * (1 - $abschlag);
+                $liter = $wv / $eta / $hw;
+                $tag['kwp'] = $e * $pE;
+                $tag['koel'] = $liter * $pO;
+                $tag += ['wv' => $wv, 'l' => $liter, 'ev' => $e, 'wb' => $dHeat];
+                if (isset($po[$d])) {
+                    $tag['olmin'] = $po[$d];
+                }
+                foreach (['kwp' => $tag['kwp'], 'koel' => $tag['koel'], 'wb' => $dHeat, 'wv' => $wv, 'l' => $liter, 'ev' => $e] as $k => $v) {
+                    $b[$k] = ($b[$k] ?? 0.0) + $v;
+                }
+                $b['seit'] = min($b['seit'] ?? time(), strtotime($d));
+                $mitKosten++;
+            }
+            $tage[$d] = $tag;
+            $erster ??= $d;
+            $neu++;
+        }
+        if ($neu === 0) {
+            return 'Energie-Verlauf: im Archiv keine verwertbaren Tageswerte für die fehlenden Tage';
+        }
+        ksort($tage);
+        $tage = array_slice($tage, -800, null, true);
+        $b['archiv'] = ['t' => time(), 'tage' => ($b['archiv']['tage'] ?? 0) + $neu, 'kosten' => ($b['archiv']['kosten'] ?? 0) + $mitKosten,
+            'von' => min($b['archiv']['von'] ?? $erster, $erster)];
+        $this->WriteAttributeString('Tage', json_encode($tage));
+        $this->WriteAttributeString('Bilanz', json_encode($b));
+        return sprintf('Energie-Verlauf: %d Tage ab %s aus dem Archiv übernommen%s', $neu, date('d.m.Y', strtotime($erster)),
+            $mitKosten ? sprintf(', davon %d mit Kosten', $mitKosten) : ' (ohne Kosten: Preisvariablen werden nicht geloggt)');
     }
 
     private function ScheduleNewDay(): void

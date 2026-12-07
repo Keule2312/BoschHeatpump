@@ -9,6 +9,8 @@
             "Request update": "Aktualisierung anfordern",
             "MQTT topic prefix is missing": "MQTT Topic-Prefix fehlt",
             "Tile design": "Kachel-Design",
+            "Use history from the Symcon archive (logged variables) for balancing and savings": "Verlauf aus dem Symcon-Archiv (geloggte Variablen) für Abgleich und Ersparnis nutzen",
+            "Read history from archive": "Verlauf aus dem Archiv einlesen",
             "Animations in the tile (fan, flow, water)": "Animationen in der Kachel (Lüfter, Strömung, Wasser)",
             "Classic": "Klassisch",
             "Cockpit": "Cockpit",

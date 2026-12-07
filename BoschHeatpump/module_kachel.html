@@ -1099,7 +1099,7 @@ const DETAIL = {
     }
     const schritte = (o.schritte || []).slice().reverse().map(x => zeileX(x.text, x.spez === null ? '–' : num(x.spez, 3) + ' kWh/Kd', new Date(x.t * 1000).toLocaleDateString('de-DE') + ' · ' + x.tage + ' Heiztage danach')).join('');
     return rahmen('Ersparnis', `gegenüber der früheren Ölheizung · Strom ${sp.quelle === 'extern' ? 'externe Zähler' : 'EMS-ESP'}`,
-      problem + `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div><div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0, 'jahr')}${groß(eur(g.heute), 'heute', g.heute > 0, 'heute')}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0, 'gesamt')}</div>${rw(['jahr', 'heute', 'gesamt'])}
+      problem + `<div class="sec"><div class="label">Gegenüber Ölheizung – gemessen${seit ? ' seit ' + seit : ''}</div>${sp.archiv && sp.archiv.tage ? `<div class="muted" style="margin-bottom:6px">${num(sp.archiv.tage, 0)} Tage ab ${new Date(sp.archiv.von + 'T12:00').toLocaleDateString('de-DE')} aus dem Symcon-Archiv nachgetragen${sp.archiv.kosten < sp.archiv.tage ? ` (${num(sp.archiv.kosten, 0)} davon mit Kosten – für die übrigen fehlen geloggte Preise)` : ''}</div>` : ''}<div class="sp-reihe">${groß(eur(g.jahr), 'dieses Jahr', g.jahr > 0, 'jahr')}${groß(eur(g.heute), 'heute', g.heute > 0, 'heute')}${groß(eur(g.ersparnis), 'gesamt', g.ersparnis > 0, 'gesamt')}</div>${rw(['jahr', 'heute', 'gesamt'])}
         <div class="rows">${zeileX('Kosten Wärmepumpe', eur(g.kwp), 'Strom × Preis je Viertelstunde')}${zeileX('Kosten mit Öl', eur(g.koel), 'gleiche Wärme ÷ ' + num(sp.eta * 100, 0) + ' % × ' + (sp.tank && sp.tank.modus === 1 ? 'Preis der Tankfüllung' : 'Ölpreis'))}</div></div>` +
       (s ? `<div class="sec"><div class="label">Seit Inbetriebnahme (Schätzung)</div><div class="sp-reihe">${groß(eur(s.ersparnis), 'gespart', s.ersparnis > 0, 'schaetzung')}${groß(num(s.oelLiter, 0) + ' l', 'Heizöl nicht verbrannt', true)}</div>${rw(['schaetzung'])}
         <div class="muted hk-hinweis">${num(s.waerme, 0)} kWh Wärme und ${num(s.strom, 0)} kWh Strom laut Wärmepumpe, bewertet mit den heutigen Preisen – frühere Preise kennt das Modul nicht.</div></div>` : '') +
@@ -1145,9 +1145,9 @@ const DETAIL = {
     if (ab.status === 'keine') return rahmen('Hydraulischer Abgleich', 'keine Räume eingerichtet',
       `<div class="sec"><div class="muted">In der Instanz unter „Hydraulischer Abgleich“ Räume mit Temperaturvariable und Sollwert anlegen.</div></div>`);
     const fertig = ab.status === 'fertig', anteil = Math.min(100, ab.stunden / ab.ziel * 100);
-    const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
+    const unter = fertig ? `ausgewertet über ${num(ab.stunden, 0)} h Heizzeit${ab.quelle === 'archiv' ? ' aus dem Symcon-Archiv' : ''}${ab.aussen !== null ? ' · Ø außen ' + num(ab.aussen, 1) + ' °C' : ''}`
       : ab.einschwingen > 0 ? `Einschwingen nach Änderung · Messung beginnt in ${num(ab.einschwingen, 1)} h`
-      : `Messung läuft · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ab.absenkung ? ' · pausiert (Absenkung und Wiederaufheizen)' : ''}`;
+      : `${ab.quelle === 'archiv' ? 'aus dem Symcon-Archiv' : 'Messung läuft'} · ${num(ab.stunden, 1)} von ${ab.ziel} h${ab.pause ? ' · pausiert (keine Heizzeit)' : ab.absenkung ? ' · pausiert (Absenkung und Wiederaufheizen)' : ''}`;
     const k = ab.kurve;
     const gedrosselt = r => (ab.verlauf || []).filter(v => v.art === 'ventil' && v.var === r.var).reduce((s, v) => s + (v.stufen || 0), 0);
     const verlauf = (ab.verlauf || []).length ? `<div class="sec"><div class="label">Verlauf</div><div class="rows">${ab.verlauf.map(v => zeileX(v.text, new Date(v.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'}) + ' ' + new Date(v.t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), v.art === 'kurve' ? 'Heizkurve' : 'Ventil')).join('')}</div></div>` : '';

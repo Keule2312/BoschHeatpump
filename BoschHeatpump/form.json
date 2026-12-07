@@ -48,6 +48,11 @@
         },
         {
             "type": "CheckBox",
+            "name": "UseArchive",
+            "caption": "Use history from the Symcon archive (logged variables) for balancing and savings"
+        },
+        {
+            "type": "CheckBox",
             "name": "Animations",
             "caption": "Animations in the tile (fan, flow, water)"
         },
@@ -355,6 +360,11 @@
             "type": "Button",
             "caption": "Restart cost calculation (keeps energy data)",
             "onClick": "BHP_BilanzKostenNeu($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Read history from archive",
+            "onClick": "echo BHP_ArchivEinlesen($id);"
         }
     ],
     "status": [

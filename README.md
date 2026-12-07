@@ -55,6 +55,7 @@ COP berechnen | COP aus Wärme- und Stromzählern
 Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
 Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
 Animationen | Lüfter, Strömungspunkte, Wasser im Speicher und Wärme am Heizkörper bewegen sich (Standard an); abgeschaltet steht die Grafik still
+Verlauf aus dem Symcon-Archiv | Abgleich und Ersparnis nutzen geloggte Variablen (Standard an), siehe unten
 
 __Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):
 
@@ -64,6 +65,13 @@ Räume mit einer vorhandenen Temperaturvariable eintragen. Der Sollwert ist opti
 * zu warme Räume am Ventilunterteil bzw. an der Rücklaufverschraubung um eine oder zwei Stufen zu drosseln.
 
 Vorschläge lassen sich in der Kachel übernehmen: „Übernehmen“ sendet die vorgeschlagene Auslegungstemperatur an die Anlage, „Erledigt – gedrosselt“ vermerkt ein von Hand gedrosseltes Ventil. Beides wird mit Datum im Verlauf gespeichert, danach beginnt die Messung neu. Offene Vorschläge der letzten Runde bleiben bis zur Erledigung sichtbar. Thermostatköpfe sollten dabei ganz offen sein oder fehlen.
+
+__Verlauf aus dem Symcon-Archiv__: Werden Variablen in der Archivsteuerung geloggt, nutzt das Modul deren Verlauf, statt erst selbst sammeln zu müssen.
+
+* Hydraulischer Abgleich: Werden alle eingetragenen Raumfühler geloggt, wertet das Modul die letzten 14 Tage rückwirkend aus – mit denselben Regeln wie die eigene Messung (10-Minuten-Raster, nur Heizzeit, keine Absenkphasen, Einschwingzeit nach Änderungen an Ventilen, Heizkurve oder Sollwert). Ein Ergebnis gibt es so oft sofort, und ein Modul-Update löscht nichts. Geloggte Einstellungen (Betriebsart, Raumsoll, Außentemperatur …) werden zum jeweiligen Zeitpunkt berücksichtigt, nicht geloggte mit ihrem aktuellen Wert. Wird ein Raumfühler nicht geloggt, misst das Modul wie bisher selbst.
+* Energie-Bilanz: Fehlende Tage (bis zwei Jahre zurück) werden aus Tageswerten ergänzt. Nötig sind „Energie Heizen“, „Außentemperatur“ und der Stromzähler (Gesamtverbrauch der Wärmepumpe bzw. die externen Zähler); „WWK Energie“, „Verbrauch Kompressor Heizen“, „Verbrauch Kühlen“ und „HK1 gewählte Raumtemperatur“ verfeinern das Ergebnis. Die Optimierungsauswertung hat damit sofort eine Vorher-Basis. Euro-Beträge entstehen für diese Tage nur, wenn auch beide Preisvariablen geloggt werden (beim virtuellen Tank zurückhaltend mit dem günstigsten Tagespreis der zwölf Monate davor). Vorhandene Tage werden nie überschrieben.
+
+Eingelesen wird 30 Sekunden nach dem Speichern, täglich für fehlende Tage und mit dem Button „Verlauf aus dem Archiv einlesen“, der auch anzeigt, was übernommen wurde.
 
 __Externe Stromzähler__ (aufklappbarer Bereich): Zähler für Innen- und Außenmodul, z. B. ein Shelly 3EM. Je Zeile Teil (Innen-/Außenmodul), Zählerstand (kWh oder Wh) und optional Leistung (W); mehrere Zeilen je Teil werden addiert. Mit „Strom für Effizienz und Ersparnis: Externe Zähler“ rechnen COP, Arbeitszahl und Ersparnis mit den gemessenen Werten statt mit der Berechnung der Wärmepumpe.
 
@@ -98,4 +106,5 @@ Befehl | Beschreibung
 `BHP_AbgleichErgebnis(int $InstanzID)` | Auswertung des Abgleichs als JSON
 `BHP_AbgleichUebernehmen(int $InstanzID, string $Vorschlag)` | Vorschlag übernehmen: `{"art":"kurve"}` oder `{"art":"ventil","var":<Variablen-ID>}`
 `BHP_BilanzKostenNeu(int $InstanzID)` | Euro-Beträge der Ersparnis neu beginnen (z. B. nach falscher Preiseinheit), Energiedaten bleiben
+`BHP_ArchivEinlesen(int $InstanzID)` | Verlauf aus dem Symcon-Archiv einlesen; liefert eine Zusammenfassung als Text
 `BHP_SetupVariables(int $InstanzID)` | Variablen neu anlegen (ruft ApplyChanges auf)
