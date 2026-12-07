@@ -576,9 +576,9 @@ class BoschHeatpump extends IPSModuleStrict
         $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
         // Heizkurve geaendert -> neue Messrunde (die alten Werte gelten fuer die alte Kurve)
         $kurve = $this->AbgleichKurve();
-        // Version 2: Messwerte aus Absenkphasen zaehlen nicht mehr mit -> aeltere Messungen neu beginnen
-        if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve || ($data['v'] ?? 1) < 2) {
-            $data = ['v' => 2, 'start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
+        // Version 3: Absenkphasen (nur im Automatikbetrieb) und ungueltige Sollwerte zaehlen nicht mehr mit -> aeltere Messungen neu beginnen
+        if (!isset($data['start']) || ($data['kurve'] ?? null) !== $kurve || ($data['v'] ?? 1) < 3) {
+            $data = ['v' => 3, 'start' => time(), 'kurve' => $kurve, 'n' => 0, 'aussen' => 0.0, 'raeume' => []];
         }
         unset($data['pause'], $data['einschwingen'], $data['absenkung']);
         // Nacht-/Eco-Absenkung: die Raeume kuehlen nur langsam aus und brauchen danach Zeit zum Aufheizen.
@@ -608,6 +608,9 @@ class BoschHeatpump extends IPSModuleStrict
                 $data['raeume'][$key]['summe'] += $ist;
                 // Abweichung zum Soll, das zu diesem Zeitpunkt galt (Heizungs-Soll kann sich aendern)
                 $soll = $this->RaumSoll($room);
+                if ($soll < 5 || $soll > 30) {
+                    continue;   // Heizungs-Soll noch nicht empfangen oder unplausibel
+                }
                 $data['raeume'][$key]['abw'] = ($data['raeume'][$key]['abw'] ?? 0.0) + $ist - $soll;
                 $data['raeume'][$key]['soll'] = ($data['raeume'][$key]['soll'] ?? 0.0) + $soll;
                 $data['raeume'][$key]['n']++;
@@ -1071,14 +1074,16 @@ class BoschHeatpump extends IPSModuleStrict
         return $this->Hat('T_HK1GewaehltRaumTemp') ? (float) $this->GetValue('T_HK1GewaehltRaumTemp') : 20.5;
     }
 
-    /** Laeuft gerade eine Absenkung? (gewaehltes Raum-Soll unter dem Komfort-Soll) */
+    /** Laeuft gerade eine Absenkung? Nur im Automatikbetrieb (Zeitprogramm): gewaehltes Raum-Soll unter dem Komfort-Soll */
     private function Absenkung(): bool
     {
-        if (!$this->Hat('T_HK1Komforttemperatur') || !$this->Hat('T_HK1GewaehltRaumTemp')) {
+        if (!$this->Hat('T_HK1Betriebsart') || $this->GetValue('T_HK1Betriebsart') !== 2
+            || !$this->Hat('T_HK1Komforttemperatur') || !$this->Hat('T_HK1GewaehltRaumTemp')) {
             return false;
         }
         $komfort = (float) $this->GetValue('T_HK1Komforttemperatur');
-        return $komfort > 0 && (float) $this->GetValue('T_HK1GewaehltRaumTemp') < $komfort - 0.2;
+        $gewaehlt = (float) $this->GetValue('T_HK1GewaehltRaumTemp');
+        return $komfort >= 5 && $gewaehlt >= 5 && $gewaehlt < $komfort - 0.2;
     }
 
     /** Heizkurve (Auslegung, Fusspunkt, Anhebung): aendert sie sich, beginnt die Messung neu */
@@ -1088,6 +1093,11 @@ class BoschHeatpump extends IPSModuleStrict
         foreach (['T_HK1Auslegungstemperatur', 'T_HK1Fusspunkt', 'T_HK1Temperaturanhebung'] as $ident) {
             $teile[] = $this->Hat($ident) ? (string) $this->GetValue($ident) : '-';
         }
+        // Raum-Soll der Heizung verschiebt die Heizkurve -> eine Aenderung startet die Messung ebenfalls neu
+        // (Manuell: manuelle Temperatur, Automatik: Komforttemperatur; die Absenkung im Zeitprogramm zaehlt nicht als Aenderung)
+        $modus = $this->Hat('T_HK1Betriebsart') ? $this->GetValue('T_HK1Betriebsart') : null;
+        $soll = match ($modus) { 1 => 'T_HK1ManuelleTemp', 2 => 'T_HK1Komforttemperatur', default => 'T_HK1GewaehltRaumTemp' };
+        $teile[] = $this->Hat($soll) ? (string) round((float) $this->GetValue($soll), 1) : '-';
         return implode('/', $teile);
     }
 
