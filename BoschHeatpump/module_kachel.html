@@ -715,6 +715,11 @@ function szDaten() {
     d.vorschlag = Math.min(10, Math.max(d.ziel, soll + 1));
     d.grund = 'Der WP-Kreis fördert mehr als der Heizkreis – warmes Wasser läuft zurück, die Wärmepumpe schaltet früher ab.';
   }
+  if (d.vorschlag !== undefined && V.__sz && V.__sz.status === 'fertig') {
+    // nicht unter die Empfehlung ueber den Temperaturbereich gehen – sonst foerdert PC0 bei Kaelte zu viel
+    d.vorschlag = Math.max(d.vorschlag, V.__sz.empfehlung);
+    d.grund += ' Begrenzt durch die Auswertung über den Temperaturbereich.';
+  }
   if (d.vorschlag !== undefined) {
     d.vorschlag = Math.round(d.vorschlag * 2) / 2;
     if (Math.abs(d.vorschlag - soll) < 0.25) delete d.vorschlag;
@@ -741,6 +746,27 @@ function szWirkung(d, neu) {
   return {q0: q0neu, tc3: d.tc3 + dTc3, dTc3, kompressor, dPumpe, netto, mitPumpe: pel > 0 && dPumpe !== null};
 }
 const szText = w => `PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C (${num(Math.abs(w.dTc3), 1)} K tiefer durch weniger Beimischung) · Kompressor ${w.kompressor <= 0 ? '−' : '+'}${num(Math.abs(w.kompressor), 1)} %${w.dPumpe !== null ? ' · Pumpe ' + (w.dPumpe >= 0 ? '+' : '−') + num(Math.abs(w.dPumpe), 0) + ' W' : ''}${w.mitPumpe ? ' · netto ' + (w.netto <= 0 ? '−' : '+') + num(Math.abs(w.netto), 1) + ' %' : ''}`;
+// Ueber den ganzen Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant
+function szBereich(d) {
+  const z = V.__sz;
+  if (!z || z.status !== 'fertig') {
+    const n = z && z.bereiche ? z.bereiche.length : 0;
+    return `<div class="sec"><div class="label">Über den Temperaturbereich</div><div class="muted">Das Modul sammelt im Heizbetrieb Leistung und Durchfluss je Außentemperatur (bisher ${n} von mindestens 3 Bereichen, ${num(z ? z.stunden || 0 : 0, 1)} h). Erst dann lässt sich sagen, ob eine Spreizung auch bei Kälte passt – PC0 fördert umso mehr, je kälter es ist.</div></div>`;
+  }
+  const soll = szEntwurf ?? val('B_TempDiffHeizen') ?? 7.5, e = z.empfehlung;
+  const pc0 = (p, s) => p / (1.154 * s);
+  const zeile = (ta, p, q1, n) => { const r0 = pc0(p, soll) / q1, r1 = pc0(p, e) / q1; const f = r => `<span style="color:var(--${r > 1.1 ? 'bad' : r < 0.85 ? 'warn' : 'ok'})">${num(r, 2)}</span>`;
+    return `<tr><td>${num(ta, 0)} °C${n ? '' : '<div class="j">hochgerechnet</div>'}</td><td class="z">${num(p / 1000, 1)} kW</td><td class="z">${num(pc0(p, soll), 0)} / ${num(q1, 0)}</td><td class="z">${f(r0)}</td><td class="z">${f(r1)}</td></tr>`; };
+  const zeilen = z.bereiche.map(b => zeile(b.ta, b.p, b.q1, b.n)).join('') + (z.nat < z.bereiche[0].ta - 1 ? zeile(z.nat, z.pNat, z.q1, 0) : '');
+  const grund = z.kalt !== null && z.kalt >= (z.mittel ?? 0) && z.kalt >= z.min
+    ? `Begrenzt durch die Kälte: Bei ${num(z.nat, 0)} °C würde PC0 sonst mehr als 10 % über PC1 fördern.`
+    : z.mittel !== null && z.mittel >= z.min ? 'Im Mittel über die Heizperiode (gewichtet nach Wärmemenge) fördern beide Kreise so am ähnlichsten.' : `Untergrenze ${num(z.min, 0)} K – darunter steigen Pumpenstrom und Geräusche.`;
+  return `<div class="sec"><div class="label">Über den Temperaturbereich</div>
+    <table class="ab-tab"><tr><th>Außen</th><th class="z">Leistung</th><th class="z">PC0 / PC1 l/h</th><th class="z">jetzt ${num(soll, 1)} K</th><th class="z">bei ${num(e, 1)} K</th></tr>${zeilen}</table>
+    <div class="hinweis ${Math.abs(e - soll) < 0.25 ? 'ok' : 'info'}"><b>Empfehlung</b><span>Spreizung <b>${num(e, 1)} K</b> über den ganzen Bereich. ${grund}</span>${Math.abs(e - soll) >= 0.25 ? `<button class="chip" data-szvorschlag="${e}">als Entwurf</button>` : '<span class="muted">passt</span>'}</div>
+    ${z.bereiche.some(b => pc0(b.p, e) / b.q1 < 0.6) ? `<div class="hinweis info"><b>Grenze der Spreizung</b><span>Auch mit ${num(e, 1)} K fördert der Heizkreis bei milden Temperaturen deutlich mehr als der WP-Kreis. PC1 fördert mit rund ${num(z.q1, 0)} l/h fast gleich viel, egal wie kalt es ist – das lässt sich nur im Heizkreis ändern: hydraulischer Abgleich (Ventile drosseln) oder kleinerer Pumpensolldruck PC1.</span><span class="muted"></span></div>` : ''}
+    <div class="muted hk-hinweis">Verhältnis PC0 : PC1 je Außentemperatur – grün 0,85–1,1, gelb: Heizkreis fördert mehr (Beimischung), rot: WP-Kreis fördert mehr (warmes Wasser läuft zurück, Takten). Heizlast hochgerechnet bis zur Norm-Außentemperatur (${num(z.nat, 0)} °C) aus ${num(z.stunden, 0)} Betriebsstunden. Unterhalb der kleinsten Pumpendrehzahl fördert PC0 nicht weniger – bei milden Temperaturen kann die Spreizung dann nicht erreicht werden.</div></div>`;
+}
 function szAssistent() {
   if (!has('B_TempDiffHeizen')) return '';
   const d = szDaten(), soll = szEntwurf ?? d.soll;
@@ -773,8 +799,8 @@ function szAssistent() {
     <span class="step"><button data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${num(soll, 1)} K</output><button data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span></div>`;
   const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.netto <= 0 ? 'ok' : 'info'}"><b>Wirkung (Schätzung)</b><span>${szText(w)}</span><span class="muted">PC1 ${num(d.q1, 0)} l/h</span></div>`; })() : '';
   const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
-  return `<div class="sec"><div class="label">Spreizungs-Assistent</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
-    <div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
+  return `<div class="sec"><div class="label">Spreizungs-Assistent – jetzt</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
+    </div>${szBereich(d)}<div class="sec"><div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
 }
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
 const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});

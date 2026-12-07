@@ -356,6 +356,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyFloat('HeatSafety', 5.0);
         $this->RegisterAttributeString('Bilanz', '{}');
         $this->RegisterAttributeString('Tage', '{}');
+        $this->RegisterAttributeString('SpreizungBins', '{}');
         $this->RegisterTimer('BilanzTimer', 0, 'BHP_BilanzTick($_IPS[\'TARGET\']);');
         $this->RegisterAttributeString('Abgleich', '{}');
         // Verlauf uebernommener Aenderungen: [{"t":…, "art":"kurve"|"ventil", "raum":…, "var":…, "stufen":…, "text":…}]
@@ -526,7 +527,7 @@ class BoschHeatpump extends IPSModuleStrict
         $init = json_encode([
             'meta'     => $meta,
             'profiles' => $profiles,
-            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung()],
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()],
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $file = match ($this->ReadPropertyInteger('TileDesign')) {
@@ -1149,6 +1150,7 @@ class BoschHeatpump extends IPSModuleStrict
     public function BilanzTick(): void
     {
         $changed = array_merge($this->ExternStaende(), $this->ExternLeistung());
+        $this->SpreizungSammeln();
         $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
         $jetzt = $this->Zaehlerstaende();
         $heute = date('Y-m-d');
@@ -1297,7 +1299,89 @@ class BoschHeatpump extends IPSModuleStrict
             $changed = array_merge($changed, ['S_KostenWP', 'S_KostenOel', 'S_ErsparnisGesamt', 'S_ErsparnisJahr', 'S_ErsparnisHeute', 'S_ErsparnisOptimierung', 'S_OptimierungProzent']);
         }
         $this->PushValues($changed);
-        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung()], JSON_UNESCAPED_UNICODE));
+        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Spreizungs-Statistik: im eingeschwungenen Heizbetrieb je 2-K-Bereich der Aussentemperatur Waermeleistung, PC1-Durchfluss
+     * und Spreizung sammeln. Grundlage: PC1 regelt auf konstanten Differenzdruck (Durchfluss nahezu konstant), die Heizlast
+     * steigt etwa linear mit (Innen - Aussen) – PC0 = Leistung / (1,154 * Spreizung) waechst also mit der Kaelte.
+     */
+    private function SpreizungSammeln(): void
+    {
+        $v = fn (string $id) => @$this->GetIDForIdent($id) ? $this->GetValue($id) : null;
+        $akt = mb_strtolower((string) $v('B_KompressorAktivitaet'));
+        $p = (float) $v('B_Kompressorleistung') * 1000;
+        $q1 = (float) $v('B_Durchfluss1');
+        $tc0 = $v('B_TC0');
+        $tc3 = $v('B_TC3') ?: $v('B_TC1');
+        $aussen = $v('T_GedaempfteAussen') ?? $v('B_Aussentemperatur');
+        if (!$this->Eingeschwungen() || $v('B_WarmwasserAktiv') || $v('B_WWKLaden') || preg_match('/abtau|defrost|wasser|dhw|kühl|cool/', $akt)
+            || $p <= 0 || $q1 <= 0 || $tc0 === null || !$tc3 || $aussen === null) {
+            return;
+        }
+        $bins = json_decode($this->ReadAttributeString('SpreizungBins'), true) ?: [];
+        $k = (string) (int) (floor((float) $aussen / 2) * 2);
+        $b = $bins[$k] ?? ['n' => 0, 'p' => 0.0, 'q1' => 0.0, 'ist' => 0.0, 'ta' => 0.0];
+        $b['n']++;
+        $b['p'] += $p;
+        $b['q1'] += $q1;
+        $b['ist'] += (float) $tc3 - (float) $tc0;
+        $b['ta'] += (float) $aussen;
+        $bins[$k] = $b;
+        $this->WriteAttributeString('SpreizungBins', json_encode($bins));
+    }
+
+    /** Auswertung: Bedarf je Temperaturbereich, Hochrechnung bis zur Norm-Aussentemperatur, empfohlene Spreizung */
+    private function SpreizungAuswertung(): array
+    {
+        $bins = json_decode($this->ReadAttributeString('SpreizungBins'), true) ?: [];
+        $liste = [];
+        foreach ($bins as $b) {
+            if ($b['n'] < 4) {   // mindestens eine Stunde Betrieb im Bereich
+                continue;
+            }
+            $liste[] = ['ta' => $b['ta'] / $b['n'], 'p' => $b['p'] / $b['n'], 'q1' => $b['q1'] / $b['n'], 'ist' => $b['ist'] / $b['n'], 'n' => $b['n']];
+        }
+        usort($liste, static fn ($a, $b) => $a['ta'] <=> $b['ta']);
+        $res = ['bereiche' => $liste, 'stunden' => array_sum(array_column($liste, 'n')) / 4];
+        if (count($liste) < 3 || (end($liste)['ta'] - $liste[0]['ta']) < 4) {
+            $res['status'] = 'sammelt';
+            return $res;
+        }
+        // Heizlast-Gerade P = a + b * Ta (gewichtet nach Betriebszeit)
+        $sw = $sx = $sy = $sxx = $sxy = 0.0;
+        foreach ($liste as $l) {
+            $w = $l['n'];
+            $sw += $w;
+            $sx += $w * $l['ta'];
+            $sy += $w * $l['p'];
+            $sxx += $w * $l['ta'] ** 2;
+            $sxy += $w * $l['ta'] * $l['p'];
+        }
+        $b = ($sw * $sxy - $sx * $sy) / max(1e-9, $sw * $sxx - $sx * $sx);
+        $a = ($sy - $b * $sx) / $sw;
+        $q1 = $sy > 0 ? array_sum(array_map(static fn ($l) => $l['q1'] * $l['n'], $liste)) / $sw : 0.0;
+        $nat = @$this->GetIDForIdent('T_MinAussentemperatur') ? (float) $this->GetValue('T_MinAussentemperatur') : -12.0;
+        $pNat = max(0.0, $a + $b * $nat);
+        $fbh = @$this->GetIDForIdent('T_HK1Heizungstyp') && (int) $this->GetValue('T_HK1Heizungstyp') === 3;
+        $min = $fbh ? 3.0 : 4.0;
+        // Spreizung, bei der PC0 = PC1 waere, je Bereich; gewichtet nach Waermemenge (Leistung * Zeit)
+        $gew = 0.0;
+        $summe = 0.0;
+        foreach ($liste as &$l) {
+            $l['passend'] = $l['p'] / (1.154 * $l['q1']);
+            $gew += $l['p'] * $l['n'];
+            $summe += $l['passend'] * $l['p'] * $l['n'];
+        }
+        unset($l);
+        $mittel = $gew > 0 ? $summe / $gew : null;
+        // harte Grenze: bei Norm-Aussentemperatur hoechstens 10 % mehr PC0 als PC1 (sonst Kurzschluss ueber den Speicher, Takten)
+        $kalt = $q1 > 0 ? $pNat / (1.154 * 1.1 * $q1) : null;
+        $empf = max($min, $mittel ?? $min, $kalt ?? $min);
+        $res += ['status' => 'fertig', 'a' => $a, 'b' => $b, 'q1' => $q1, 'nat' => $nat, 'pNat' => $pNat, 'mittel' => $mittel, 'kalt' => $kalt,
+            'min' => $min, 'empfehlung' => min(10.0, round($empf * 2) / 2), 'bereiche' => $liste];
+        return $res;
     }
 
     /** Konfigurierte externe Zaehler mit gueltiger Energievariable */
