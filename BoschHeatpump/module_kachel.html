@@ -1161,7 +1161,7 @@ const DETAIL = {
     return rahmen('Hydraulischer Abgleich', unter,
       `<div class="sec">${fertig ? '' : `<div class="ab-fort"><i style="width:${anteil}%"></i></div>`}</div>` + offen +
       `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="rows">${zeile('T_HK1Auslegungstemperatur', {name: 'Auslegungstemperatur'})}${zeile('T_HK1Fusspunkt', {name: 'Fußpunkt'})}</div></div>` +
-      `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div><table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
+      `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div>${ab.heizungSoll != null ? `<div class="muted" style="margin-bottom:6px">Raum-Soll der Heizung jetzt ${num(ab.heizungSoll, 1)} °C · „Soll“ ist der Mittelwert über die Messung</div>` : ''}<table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
         <li>${ab.ziel ?? 48} h messen lassen – bei Fußbodenheizung eher länger. Die ersten ${ab.einschwingzeit || 6} h nach einer Änderung zählen nicht, solange sich die Räume einpendeln.</li>

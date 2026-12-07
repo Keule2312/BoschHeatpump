@@ -1123,6 +1123,9 @@ class BoschHeatpump extends IPSModuleStrict
             return ['status' => 'keine'];
         }
         $data = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
+        if (($data['v'] ?? 1) < 3) {
+            $data = [];   // Messung aus aelterer Version: wird beim naechsten Messtakt verworfen, schon jetzt nicht mehr anzeigen
+        }
         $n = (int) ($data['n'] ?? 0);
         $stunden = round($n * self::ABGLEICH_TAKT / 3600, 1);
         $ziel = max(12, $this->ReadPropertyInteger('BalanceHours'));
@@ -1136,6 +1139,7 @@ class BoschHeatpump extends IPSModuleStrict
             'ziel'    => $ziel,
             'seit'    => $data['start'] ?? null,
             'aussen'  => $n > 0 ? round($data['aussen'] / $n, 1) : null,
+            'heizungSoll' => $this->Hat('T_HK1GewaehltRaumTemp') ? round((float) $this->GetValue('T_HK1GewaehltRaumTemp'), 1) : null,
             'raeume'  => [],
             'verlauf' => array_reverse(array_slice(json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [], -10)),
         ];
