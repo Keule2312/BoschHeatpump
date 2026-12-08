@@ -56,6 +56,10 @@ class BoschHeatpump extends IPSModuleStrict
         'B_KompressorStarts'        => ['Gesamtkompressorstarts',               VARIABLETYPE_INTEGER, '',                  false, 'totalcompstarts|hpstarts', 'Kompressor'],
         'B_KompressorStartsHeute'   => ['Kompressorstarts heute',               VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
         'B_KompressorStartsWWHeute' => ['Kompressorstarts heute Warmwasser',    VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
+        'B_AbtauHeute'              => ['Abtauvorgaenge heute',                 VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
+        'B_AbtauGestern'            => ['Abtauvorgaenge gestern',               VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
+        'B_AbtauGesamt'             => ['Abtauvorgaenge gezaehlt',              VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
+        'B_AbtauDauer'              => ['Dauer letzter Abtauvorgang',           VARIABLETYPE_INTEGER, 'BHP.Minutes',       false, '',                    'Kompressor'],
         'B_Zirkpumpendrehzahl'      => ['Drehzahl Heizungspumpe PC0',           VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpcircspd|circpumpspd',         'Kompressor'],
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
         'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
@@ -375,6 +379,7 @@ class BoschHeatpump extends IPSModuleStrict
 
         // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
         $this->RegisterAttributeString('StartsTag', '{}');
+        $this->RegisterAttributeString('Abtau', '{}');   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
 
         $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
@@ -709,7 +714,7 @@ class BoschHeatpump extends IPSModuleStrict
     public function NewDay(): void
     {
         $this->WriteAttributeString('StartsTag', '{}');
-        $this->PushValues($this->CalculateStartsToday());
+        $this->PushValues(array_merge($this->CalculateStartsToday(), $this->AbtauTagWechsel()));
         if ($this->Archiv() > 0) {
             $this->ArchivTageNachfuellen();   // Tage ergaenzen, an denen Symcon nicht lief
         }
@@ -823,7 +828,7 @@ class BoschHeatpump extends IPSModuleStrict
             $changed[] = $ident;
         }
         $changed = array_values(array_unique($changed));
-        $this->AbtauMerken();
+        $changed = array_merge($changed, $this->AbtauMerken());
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
             $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
@@ -1031,12 +1036,61 @@ class BoschHeatpump extends IPSModuleStrict
         return time() < (int) $this->GetBuffer('AbtauBis');
     }
 
-    private function AbtauMerken(): void
+    /** Merkt die Ruhezeit nach dem Abtauen und zaehlt Abtauvorgaenge (Beginn = Wechsel auf "Abtauen", Ende = Wechsel weg davon) */
+    private function AbtauMerken(): array
     {
         $akt = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
-        if (preg_match('/abtau|defrost|enteis/', $akt) || ($this->Hat('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'))) {
+        $laeuft = preg_match('/abtau|defrost|enteis/', $akt) || ($this->Hat('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'));
+        if ($laeuft) {
             $this->SetBuffer('AbtauBis', (string) (time() + 600));
         }
+        $changed = $this->AbtauTagWechsel();
+        $st = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
+        if ($laeuft === !empty($st['laeuft'])) {
+            return $changed;
+        }
+        if ($laeuft) {
+            $st['beginn'] = time();
+            foreach (['B_AbtauHeute', 'B_AbtauGesamt'] as $ident) {
+                if ($this->Hat($ident)) {
+                    $this->SetValue($ident, $this->GetValue($ident) + 1);
+                    $changed[] = $ident;
+                }
+            }
+        } elseif (!empty($st['beginn']) && $this->Hat('B_AbtauDauer')) {
+            $dauer = time() - (int) $st['beginn'];
+            // laenger als 1 h: Beginn verpasst (z. B. Symcon war aus) – keine Dauer anzeigen
+            if ($dauer > 0 && $dauer <= 3600) {
+                $this->SetValue('B_AbtauDauer', max(1, (int) round($dauer / 60)));
+                $changed[] = 'B_AbtauDauer';
+            }
+        }
+        $st['laeuft'] = $laeuft;
+        $this->WriteAttributeString('Abtau', json_encode($st));
+        return $changed;
+    }
+
+    /** Um Mitternacht: Zaehler "heute" wird zu "gestern" und beginnt bei 0 */
+    private function AbtauTagWechsel(): array
+    {
+        $st = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
+        $heute = date('Y-m-d');
+        if (($st['tag'] ?? '') === $heute) {
+            return [];
+        }
+        $changed = [];
+        if (isset($st['tag']) && $this->Hat('B_AbtauHeute')) {
+            if ($this->Hat('B_AbtauGestern')) {
+                // nur wenn der letzte Zaehltag wirklich gestern war, sonst gab es gestern keine Zaehlung
+                $this->SetValue('B_AbtauGestern', $st['tag'] === date('Y-m-d', strtotime('-1 day')) ? (int) $this->GetValue('B_AbtauHeute') : 0);
+                $changed[] = 'B_AbtauGestern';
+            }
+            $this->SetValue('B_AbtauHeute', 0);
+            $changed[] = 'B_AbtauHeute';
+        }
+        $st['tag'] = $heute;
+        $this->WriteAttributeString('Abtau', json_encode($st));
+        return $changed;
     }
 
     private function Eingeschwungen(): bool
