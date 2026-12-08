@@ -234,6 +234,9 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .radiator.kalt .rad-body{fill:color-mix(in srgb,var(--dhw) 12%,var(--surface-2));stroke:color-mix(in srgb,var(--dhw) 45%,var(--line))}
 .anlage .radiator.kalt .rad-fin{stroke:var(--dhw);opacity:.7}
 .anlage [data-geh]{cursor:pointer}
+.anlage .pumpe circle{fill:var(--surface);stroke:var(--muted);stroke-width:1.6;transition:stroke 1s}
+.anlage .pumpe path{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:stroke 1s}
+.anlage .pumpe.an circle,.anlage .pumpe.an path{stroke:var(--ok)}
 .ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
 .ue #ue-unten .rgrid{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
@@ -318,7 +321,6 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage svg .vlTxt{transform:translateY(-12px)}
   .anlage svg .rlTxt{transform:translateY(14px)}
   .anlage svg .vlTxt .lbl,.anlage svg .rlTxt .lbl{font-size:14px;letter-spacing:.03em}
-  .anlage svg .breitNur{display:none}
 }
 /* Animationen in der Instanz abgeschaltet */
 html.still *,html.still *::before,html.still *::after{animation:none!important}
@@ -608,14 +610,14 @@ function aussengeraet() {
   <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL"><tspan id="sUnitT">–</tspan><tspan id="sKkD"></tspan></text>`;
 }
 const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
-  <svg viewBox="0 0 680 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
+  <svg viewBox="0 0 680 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
     <defs>
       <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
       <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
       <clipPath id="cTank"><rect x="501" y="128" width="70" height="142" rx="23"/></clipPath>
       <path id="pSupR" d="M170 232 H300 V222 H322"/><path id="pRetR" d="M418 256 H440 V284 H292 V244 H170"/>
       <path id="pSupF" d="M170 232 H282 V272 H470"/><path id="pRetF" d="M470 280 H292 V244 H170"/>
-      <path id="pWW" d="M170 232 H262 V186 H500"/>
+      <path id="pWW" d="M170 232 H226 V186 H500"/>
     </defs>
     <text class="lbl" x="20" y="28">Außen</text>
     <rect x="8" y="26" width="160" height="46" rx="8" data-geh="au" style="fill:transparent"><title>Außen öffnen</title></rect>
@@ -623,15 +625,16 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <text class="tag" x="20" y="78" id="sFrost" style="fill:var(--lock)" opacity="0">FROST</text>
     <text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
     <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text>
+    <g transform="translate(0 40)">
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
     <g transform="translate(80 0)">
-    <path class="wall" d="M246 104 L422 18 L598 104"/>
-    <rect class="wall" x="256" y="98" width="332" height="192" rx="4"/>
-    <text class="lbl" x="276" y="124">Raum · Soll</text>
-    <text class="val gross" x="276" y="146" data-sv="T_HK1GewaehltRaumTemp">–</text>
-    <text class="lbl" x="384" y="124">Systemdruck</text>
-    <text class="val gross" x="384" y="146" id="sPress" data-sv="B_Systemdruck">–</text>
-    <path class="pipe" id="sWWPipe" d="M262 232 V186 H500"/>
+    <path class="wall" d="M186 64 L392 -24 L598 64"/>
+    <rect class="wall" x="196" y="58" width="392" height="232" rx="4"/>
+    <text class="lbl" x="216" y="90">Raum · Soll</text>
+    <text class="val gross" x="216" y="112" data-sv="T_HK1GewaehltRaumTemp">–</text>
+    <text class="lbl" x="330" y="90">Systemdruck</text>
+    <text class="val gross" x="330" y="112" id="sPress" data-sv="B_Systemdruck">–</text>
+    <path class="pipe" id="sWWPipe" d="M226 232 V186 H500"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
     <g id="sHkRad">
@@ -669,8 +672,9 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-1.2s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
       <circle r="3" style="fill:var(--heat)"><animateMotion dur="3.6s" begin="-2.4s" repeatCount="indefinite"><mpath href="#pWW"/></animateMotion></circle>
     </g>
-    <g class="vlTxt"><text class="lbl" x="176" y="212">Vorlauf</text><text class="val" x="176" y="226" data-sv="B_VorlaufAktuell">–</text></g>
-    <g class="rlTxt"><text class="lbl" x="176" y="262">Rücklauf<tspan class="breitNur"> WP</tspan></text><text class="val" x="176" y="276" data-sv="B_Ruecklauftemperatur">–</text></g>
+    <g class="vlTxt"><text class="lbl" x="236" y="204">Vorlauf</text><text class="val" x="236" y="220" data-sv="B_VorlaufAktuell">–</text></g>
+    <g class="rlTxt"><text class="lbl" x="206" y="266">Rücklauf</text><text class="val" x="206" y="282" data-sv="B_Ruecklauftemperatur">–</text></g>
+    ${has('B_PumpePC1') ? `<g id="sPC1" class="pumpe" data-geh="hk"><title>Pumpe PC1 Heizkreis</title><circle cx="268" cy="232" r="7.5"/><path d="M265 228 L272 232 L265 236"/></g>` : ''}
     <text class="lbl spr" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
     <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="500" y="127" width="72" height="144" rx="24"/>
@@ -681,6 +685,7 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     </g>
     <!-- Außengerät mit Kältekreis (antippen öffnet „Wärmepumpe“) -->
     ${aussengeraet()}
+    </g>
   </svg></div></div>`;
 
 function szeneAktualisieren() {
@@ -707,6 +712,7 @@ function szeneAktualisieren() {
   q('#sKkD').textContent = drehzahl;
   q('#sFWW').classList.toggle('on', on('B_WarmwasserAktiv'));
   q('#sWWPipe').classList.toggle('hot', on('B_WarmwasserAktiv'));
+  if (q('#sPC1')) q('#sPC1').classList.toggle('an', on('B_PumpePC1'));
   // Heizkreis: Fußboden (Heizungstyp 3) oder Heizkörper (1, 2 oder unbekannt)
   const typ = val('T_HK1Heizungstyp'), fbh = typ === 3, heizt = on('B_HeizenAktiv') || on('T_HK1KuehlungAn');
   q('#sHkFbh').style.display = fbh ? '' : 'none';
