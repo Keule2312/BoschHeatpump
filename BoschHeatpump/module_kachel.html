@@ -177,6 +177,20 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
   .ue .hs{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
 }
 @media (min-width:1500px){ .app.ue{grid-template-columns:minmax(0,1.8fr) minmax(420px,1fr)} }
+/* Tablet quer (z. B. Galaxy Tab A9, ~1300 x 730): wenig Hoehe – Grafik bekommt mehr Breite und volle Hoehe,
+   rechte Spalte schmal (Betriebsart 2 x 2, Bereiche 2 Spalten) und ueber die ganze Hoehe verteilt, Aussengeraet in voller Groesse */
+@media (min-width:1200px) and (max-width:1499.98px){
+  .app.ue{min-height:100%;grid-template-columns:minmax(0,1fr) 330px;align-items:stretch}
+  .ue-anlage{display:flex;flex-direction:column}
+  .ue .anlage{flex:1;align-items:center}
+  .ue .hs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ue .ctl{grid-template-columns:auto minmax(0,1fr) 56px}
+  #ue-unten{display:flex;flex-direction:column}
+  #ue-unten > .sec{flex:1}
+  #k .ue #ue-unten .rgrid{--n:2 !important;flex:1;grid-auto-rows:minmax(96px,1fr)}
+  .ue #ue-unten .rcard{height:auto}
+  .ue .anlage #gKK{transform:none}
+}
 .anlage{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 10px;display:flex;justify-content:center}
 .anlage svg{width:100%;max-height:460px;display:block}
 .anlage text{font-family:var(--f);fill:var(--fg)}
@@ -553,7 +567,7 @@ function aussengeraet() {
   const hi = 'M165 246 H210 V124 H168', lo = 'M142 124 H100 V246 H145';
   const punkte = (pfad, n, dur, cls) => Array.from({length: n}, (_, i) =>
     `<circle r="2.4" class="${cls}"><animateMotion dur="${dur}s" begin="-${(dur / n * i).toFixed(2)}s" repeatCount="indefinite" path="${pfad}"/></circle>`).join('');
-  return `<g transform="translate(250 238) scale(.85) translate(-250 -238)"><g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
+  return `<g id="gKK" transform="translate(250 238) scale(.85) translate(-250 -238)"><g id="sUnit" data-geh="wp"><title>Wärmepumpe öffnen</title>
     <rect class="unit fuss" x="36" y="286" width="22" height="10" rx="2"/><rect class="unit fuss" x="202" y="286" width="22" height="10" rx="2"/>
     <rect class="unit" x="10" y="88" width="240" height="202" rx="16"/>
     <g class="syms"><g class="sym" id="symHeizen" transform="translate(22 96)"><title>Heizen</title><path d="M6 0.8C8 3.5 10 5 10 7.6A4 4 0 0 1 2 7.6C2 5.8 3.2 4.6 4 3.6 4.2 5 5 5.8 5.8 6 5.6 4 5.6 2.4 6 0.8z"/></g>
@@ -585,14 +599,13 @@ function aussengeraet() {
     ${kkWert('B_PH1', 210, 111, 'HD', 'end', 'Hochdruck-Temperatur')}
     ${kkWert('B_TR3', 155, 145, 'flüssig', 'middle', 'Kältemittel flüssig')}
     ${kkZwei('B_TR4', 114, 164, 'Verdampfer')}
-    <text class="val kkp" x="155" y="194" text-anchor="middle" id="sKkP">–</text>
-    <text class="lbl" x="155" y="208" text-anchor="middle" id="sKkD"></text>
+    <text class="val kkp" x="155" y="198" text-anchor="middle" id="sKkP">–</text>
     ${kkZwei('B_TC3', 196, 220, 'Verflüssiger', 'end')}
     ${kkWert('B_TR5', 24, 268, 'SG', 'start', 'Saugseite')}
     ${kkWert('B_TR6', 240, 268, 'HG', 'end', 'Heißgas')}
     ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
   </g></g>
-  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL">–</text>`;
+  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL"><tspan id="sUnitT">–</tspan><tspan id="sKkD"></tspan></text>`;
 }
 const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
   <svg viewBox="0 0 680 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
@@ -689,8 +702,9 @@ function szeneAktualisieren() {
   sym('#symWanne', on('B_KondensatwanneHeizung') || on('B_Heizband'));
   q('#sKkFlow').classList.toggle('on', comp && !abtau);
   q('#sKkP').textContent = abtau ? 'Abtauen' : comp ? fmt('B_Kompressorleistung') : 'Standby';
-  q('#sKkD').textContent = comp && !abtau ? fmt('B_Kompressordrehzahl') : '';
-  q('#sUnitL').textContent = has('B_KompressorAktivitaet') && isOn('B_KompressorAktivitaet') ? fmt('B_KompressorAktivitaet') : (comp ? 'Kompressor läuft' : 'Kompressor aus');
+  const drehzahl = comp && !abtau && has('B_Kompressordrehzahl') ? ' · ' + fmt('B_Kompressordrehzahl') : '';   // Drehzahl in der Zeile unter dem Geraet
+  q('#sUnitT').textContent = has('B_KompressorAktivitaet') && isOn('B_KompressorAktivitaet') ? fmt('B_KompressorAktivitaet') : (comp ? 'Kompressor läuft' : 'Kompressor aus');
+  q('#sKkD').textContent = drehzahl;
   q('#sFWW').classList.toggle('on', on('B_WarmwasserAktiv'));
   q('#sWWPipe').classList.toggle('hot', on('B_WarmwasserAktiv'));
   // Heizkreis: Fußboden (Heizungstyp 3) oder Heizkörper (1, 2 oder unbekannt)
@@ -993,7 +1007,7 @@ function hkKarte() {
   if (!has(HK.design[0]) || !has(HK.base[0])) return '';
   const soll = val('T_HK1BerechneteVorlauf'), a = val('T_GedaempfteAussen');
   return karte('hc', 'Heizkurve', soll !== undefined ? num(soll, 0) + ' °C' : num(val(HK.design[0]), 0) + ' °C',
-    `Soll-Vorlauf${a !== undefined ? ' bei ' + num(a, 1) + ' °C' : ''}`, GLOW.heat, '', false);
+    `Soll-Vorlauf${a !== undefined ? ' bei ' + num(a, 1) + '\u00a0°C' : ''}`, GLOW.heat, '', false);
 }
 
 const DETAIL = {
