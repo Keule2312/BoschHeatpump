@@ -437,6 +437,9 @@ function wwModus() {
   const k = /eco\s*\+|ecoplus/.test(t) ? 'ecoplus' : /eco/.test(t) ? 'eco' : /komfort|comfort/.test(t) ? 'komfort' : b === 1 ? 'ecoplus' : b === 2 ? 'eco' : b === 3 ? 'komfort' : null;
   return k ? {k, name: WW_MODI[k][0], start: val(WW_MODI[k][1]), stopp: val(WW_MODI[k][2])} : null;
 }
+// Durchfluss PC0: gemessen (EMS-ESP pc0flow, kommt erst ab rund 50 % Pumpenleistung), sonst aus Waermeleistung und Spreizung berechnet
+const pc0Gemessen = () => val('B_DurchflussPC0') > 0 && (!has('B_Heizungspumpe') || on('B_Heizungspumpe'));
+const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_DurchflussPC0Berechnet');
 // Abtauen und 10 min danach: Momentanwerte (Spreizung, Durchfluss, Heizstab) sind dann nicht aussagekraeftig
 const abtauRuhe = () => /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || on('B_ManuelleEnteisung') || (V.__ruheBis || 0) * 1000 > Date.now();
 // Heizstab: Der Status-Wert hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
@@ -447,7 +450,7 @@ function hinweise() {
   if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv', '']);
   if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
   if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
-  const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1');
+  const q0 = pc0Fluss(), q1 = val('B_Durchfluss1');
   if (!ruhe && on('B_HeizenAktiv') && q0 > 0 && q1 > 0) {
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · WP schaltet früher ab']);
     else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Spreizungs-Assistent unter Wärmepumpe']);
@@ -795,14 +798,15 @@ const HK_MODUS = 'T_HK1Steuermodus';
 let szEntwurf = null;
 function szDaten() {
   const tc0 = val('B_TC0'), tc3 = val('B_TC3') || val('B_TC1'), t0 = val('B_VorlaufAktuell'), p = (val('B_Kompressorleistung') || 0) * 1000;
-  const q0 = val('B_DurchflussPC0Berechnet'), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
+  const q0 = pc0Fluss(), q0gemessen = pc0Gemessen(), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
   const fbh = val('T_HK1Heizungstyp') === 3, ww = on('B_WarmwasserAktiv') || on('B_WWKLaden');
   const gueltig = q0 > 0 && q1 > 0 && p > 0 && tc0 !== undefined && tc3 && !ww && !abtauRuhe();
-  const d = {tc0, tc3, t0, p, q0, q1, soll, fbh, ww, gueltig, ist: tc3 && tc0 !== undefined ? tc3 - tc0 : null};
+  const d = {tc0, tc3, t0, p, q0, q0gemessen, q1, soll, fbh, ww, gueltig, ist: tc3 && tc0 !== undefined ? tc3 - tc0 : null};
   if (!gueltig) return d;
   d.verhaeltnis = q0 / q1;
   d.mischung = t0 !== undefined ? tc3 - t0 : null;              // wie viel kaelter kommt der Vorlauf beim Heizkreis an?
-  d.spreizungHK = p / (1.154 * q1);                              // Spreizung, mit der PC0 so viel foerdern wuerde wie PC1
+  // Spreizung, mit der PC0 so viel foerdern wuerde wie PC1 – mit gemessenem PC0 ohne die grobe Waermeleistung (Waerme = Durchfluss x Spreizung)
+  d.spreizungHK = q0gemessen && d.ist ? d.ist * q0 / q1 : p / (1.154 * q1);
   const min = fbh ? 3 : 4, schritt = 1.5;
   // Erreicht PC0 das Soll nicht (Pumpe schon an der kleinsten Drehzahl), wirkt ein neues Soll erst unterhalb der Ist-Spreizung
   d.amMinimum = d.ist !== null && d.ist < soll - 0.5;
@@ -835,7 +839,9 @@ function szDaten() {
  * Leistung ~ Drehzahl^3), Leistungsbereich der Pumpe laut Bosch-Doku ca. 4–75 W. Alles Abschaetzungen.
  */
 function szWirkung(d, neu) {
-  const aussen = Number(val('B_Aussentemperatur') ?? 5), q0neu = d.p / (1.154 * neu);
+  const aussen = Number(val('B_Aussentemperatur') ?? 5);
+  // gleiche Waerme bei neuer Spreizung: mit gemessenem PC0 ueber das Verhaeltnis der Spreizungen, sonst ueber die Waermeleistung
+  const q0neu = d.q0gemessen && d.ist ? d.q0 * d.ist / neu : d.p / (1.154 * neu);
   const anteil = d.q1 > d.q0 ? Math.min(1, Math.max(0, (q0neu - d.q0) / (d.q1 - d.q0))) : 0;
   const dTc3 = -Math.max(0, d.mischung ?? 0) * anteil;
   const cop = tc3 => { const tk = tc3 + 3 + 273.15, tv = aussen - 6 + 273.15; return tk / Math.max(5, tk - tv); };
@@ -878,7 +884,7 @@ function szAssistent() {
   } else {
     const ampel = d.verhaeltnis < 0.85 || d.verhaeltnis > 1.15 ? 'warn' : 'ok';
     inhalt = `<div class="rows">${r('Spreizung WP-Kreis (TC3 − TC0)', num(d.ist, 1) + ' K', 'Soll ' + num(d.soll, 1) + ' K')}
-      ${r('Durchfluss WP-Kreis PC0', num(d.q0, 0) + ' l/h', 'berechnet')}${r('Durchfluss Heizkreis PC1', num(d.q1, 0) + ' l/h', 'gemessen')}
+      ${r('Durchfluss WP-Kreis PC0', num(d.q0, 0) + ' l/h', d.q0gemessen ? 'gemessen' : 'berechnet')}${r('Durchfluss Heizkreis PC1', num(d.q1, 0) + ' l/h', 'gemessen')}
       ${r('Verhältnis PC0 : PC1', `<span style="color:var(--${ampel})">${num(d.verhaeltnis, 2)}</span>`, 'ideal etwa 1 (Bosch-Doku, Speicher im Stich)')}
       ${d.mischung !== null ? r('Beimischung im Vorlauf (TC3 − T0)', num(d.mischung, 1) + ' K', 'so viel kälter kommt der Vorlauf im Heizkreis an') : ''}
       ${r('Spreizung im Heizkreis (geschätzt)', num(d.spreizungHK, 1) + ' K', 'Leistung ÷ Durchfluss PC1')}</div>`;
@@ -1074,7 +1080,7 @@ const DETAIL = {
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}) +
         zeile('B_AbtauHeute', {name: 'Abtauvorgänge heute'}) + zeile('B_AbtauGestern', {name: 'Abtauvorgänge gestern'}) + zeile('B_AbtauDauer', {name: 'Dauer letzter Abtauvorgang'}) +
         zeile('B_AbtauGesamt', {name: 'Abtauvorgänge gezählt', meta: 'seit das Modul zählt (Build 42)'}), true) +
-      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
+      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: has('B_DurchflussPC0') ? 'Durchfluss PC0 berechnet' : 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0'}) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
         zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
       sec('Kältekreis', ['B_TC0', 'B_TC1', 'B_TC3', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_TL2', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
       sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true));

@@ -64,6 +64,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
         'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
         'B_Durchfluss1'             => ['Durchfluss PC1',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc1flow|pc1flowrate',         'Kompressor'],
+        'B_DurchflussPC0'           => ['Durchfluss PC0',                       VARIABLETYPE_FLOAT,   'BHP.lh',            false, 'pc0flow',             'Kompressor'],
         'B_DurchflussPC0Berechnet'  => ['Durchfluss PC0 berechnet',             VARIABLETYPE_FLOAT,   'BHP.lh',            false, '',                    'Kompressor'],
         'B_AnlageGesamtlaufzeit'    => ['Anlagengesamtlaufzeit',                VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'ubauptime',           'Betriebszeiten'],
         'B_WPGesamtbetriebszeit'    => ['Gesamtbetriebszeit WP',               VARIABLETYPE_FLOAT,   'BHP.Hours',         false, 'uptimetotal|hptotalcomptime',     'Betriebszeiten'],
