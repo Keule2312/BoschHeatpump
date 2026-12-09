@@ -28,25 +28,6 @@
             "minimum": 0
         },
         {
-            "type": "Select",
-            "name": "TileDesign",
-            "caption": "Tile design",
-            "options": [
-                {
-                    "caption": "Light control style",
-                    "value": 2
-                },
-                {
-                    "caption": "Cockpit",
-                    "value": 1
-                },
-                {
-                    "caption": "Classic",
-                    "value": 0
-                }
-            ]
-        },
-        {
             "type": "CheckBox",
             "name": "UseArchive",
             "caption": "Use history from the Symcon archive (logged variables) for balancing and savings"

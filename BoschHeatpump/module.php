@@ -344,7 +344,6 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyBoolean('EnableThermostat', true);
         $this->RegisterPropertyBoolean('EnableEnergy', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
-        $this->RegisterPropertyInteger('TileDesign', 2);
         $this->RegisterPropertyBoolean('Animations', true);
         $this->RegisterPropertyBoolean('ExtendedView', false);
         $this->RegisterPropertyBoolean('UseArchive', true);
@@ -386,7 +385,7 @@ class BoschHeatpump extends IPSModuleStrict
 
         $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
 
-        // Kachel-Visualisierung ueber HTML-SDK (module.html)
+        // Kachel-Visualisierung ueber HTML-SDK (module_kachel.html)
         $this->SetVisualizationType(1);
     }
 
@@ -550,12 +549,7 @@ class BoschHeatpump extends IPSModuleStrict
             'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()] + $this->LaufWerte(),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
-        $file = match ($this->ReadPropertyInteger('TileDesign')) {
-            0       => 'module.html',
-            1       => 'module_cockpit.html',
-            default => 'module_kachel.html',
-        };
-        $html = (string) file_get_contents(__DIR__ . '/' . $file);
+        $html = (string) file_get_contents(__DIR__ . '/module_kachel.html');
         // Schriften der Lichtsteuerung (Figtree, Bricolage Grotesque) eingebettet, damit die Kachel ohne Internet gleich aussieht
         $html = str_replace('/*BHP_FONTS*/', (string) @file_get_contents(__DIR__ . '/fonts.css'), $html);
         return str_replace('/*BHP_INIT*/null', $init, $html);

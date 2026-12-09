@@ -18,7 +18,7 @@ IP-Symcon-Modul für Bosch/Buderus-Wärmepumpen (z. B. CS5800i/CS6800i, WLW176i/
 * Versteht verschachtelte Daten und Einzel-Topics (`thermostat_data_hc1`, `…_dhw`), Auswahlwerte als Index oder Text.
 * Schaltbare Werte werden über EMS-ESP-Befehle zurückgeschrieben.
 * Berechnet aus den Energiezählern die Arbeitszahl: seit Inbetriebnahme, je Heizen/Warmwasser und für die letzte Stunde (Wärmezähler ÷ externe Stromzähler bzw. aufsummierte Stromaufnahme). Der Momentan-COP ist nur grob, weil EMS-ESP die Wärmeleistung in ganzen kW meldet.
-* Eigene Kachel für die Visualisierung mit Anlagengrafik (drei Designs wählbar).
+* Eigene Kachel für die Visualisierung mit Anlagengrafik im Stil der Lichtsteuerung.
 
 ### 2. Voraussetzungen
 
@@ -53,7 +53,6 @@ MQTT-Topic-Präfix | Base aus EMS-ESP, Standard `ems-esp`
 Wärmepumpe / Thermostat | Welche Geräte gelesen werden
 COP berechnen | COP aus Wärme- und Stromzählern
 Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
-Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
 Animationen | Lüfter, Strömungspunkte, Wasser im Speicher und Wärme am Heizkörper bewegen sich (Standard an); abgeschaltet steht die Grafik still
 Erweiterte Ansicht als Vorgabe | Aus (Standard): Die Kachel zeigt in der Grafik nur Außen, Abtauen heute (wann zuletzt), Raum-Soll, Arbeitszahl der letzten Stunde, Vor- und Rücklauf, Leistung und Speicher, darunter Effizienz, Hinweise und Ersparnis. Erweitert kommen Kältekreis, Systemdruck, Spreizung, Heizkurve, Abgleich und Alle Werte dazu. Jedes Gerät kann mit dem Schalter „Erweitert“ in der Kachel umschalten und merkt sich die Wahl
 Verlauf aus dem Symcon-Archiv | Abgleich und Ersparnis nutzen geloggte Variablen (Standard an), siehe unten
