@@ -120,6 +120,8 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .row{--lc:120,120,120;display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);min-height:46px}
 .dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--line)}
 .row.on .dot{background:rgb(var(--lc));box-shadow:0 0 10px rgba(var(--lc),.7)}
+/* Punkt nur bei Ein/Aus-Zustaenden (wie die Lampen der Lichtsteuerung); Messwerte und Einstellungen ohne, Platz bleibt fuer die Flucht */
+.row.wert-zeile .dot{visibility:hidden}
 .ln{flex:1;min-width:min(45%,140px)}
 .ln .name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .ln .meta{font-size:12px;color:var(--muted)}
@@ -255,7 +257,9 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
 .ab-tab td.z,.ab-tab th.z{text-align:right;white-space:nowrap}
 .ab-tab .e,.ab-tab .j{font-size:12.5px;color:var(--muted)}
-.ww-tab tr.aktiv td{background:color-mix(in srgb,var(--dhw) 9%,transparent)} .ww-tab td.z .step{justify-content:flex-end}
+.ww-tab tr.aktiv td{background:color-mix(in srgb,var(--dhw) 9%,transparent)}
+/* Start- und Stopp-Spalte gleich: Ueberschrift und Tasten mittig */
+.ww-tab{table-layout:fixed;width:100%} .ww-tab th:first-child{width:34%} .ww-tab td.z,.ww-tab th.z{text-align:center}
 .ab-tab tr.s1 .e{color:var(--warn)} .ab-tab tr.s2 .e{color:var(--bad)} .ab-tab tr.ref .e{color:var(--ok)}
 .ab-fort{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:8px}
 .ab-fort i{display:block;height:100%;background:var(--accent)}
@@ -265,7 +269,20 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 @media (max-width:520px){ .ab-tab .soll{display:none}
   .ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
-.raumsoll{margin-top:12px}
+.sz-kopf{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.sz-kopf b{font-weight:700;font-size:14px;white-space:nowrap}.sz-kopf span{flex:1;min-width:0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sz-kopf i{font-style:normal;color:var(--muted)}
+.sz-kopf.offen{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.raumsoll{margin-top:12px}.raumsoll .stell{max-width:560px}
+/* Sollwert mit Plus und Minus (statt Schieberegler): grosse Tasten, Wert in der Mitte */
+.stell{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.stell-t{min-width:0}.stell-t b{display:block;font-weight:700;font-size:14px}.stell-t span{display:block;font-size:12px;color:var(--muted)}
+.stell-k{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.stell-k button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);font-size:22px;line-height:1;display:grid;place-items:center;transition:border-color .2s,background .2s}
+.stell-k button:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface-2))}
+.stell-k button:active{transform:scale(.94)}
+.stell-k output{min-width:96px;text-align:center;font-family:var(--fd);font-weight:700;font-size:26px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stell.klein .stell-k button{width:38px;height:38px;font-size:19px}.stell.klein .stell-k output{min-width:78px;font-size:19px}
+.stell-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
 .sp-reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:10px}
 .sp-zahl{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:12px;background:var(--surface-2)}
 button.sp-zahl{border:1px solid transparent;text-align:left;cursor:pointer;font:inherit;color:inherit}
@@ -320,6 +337,7 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage #sKkD{display:none}
   .anlage svg .abtauTxt{transform:translateY(10px)}
   .anlage #sAbtauD{display:none}
+  .anlage svg #sAbtauVor{transform:translateY(8px)}
   /* groessere Schrift braucht mehr Abstand zwischen Beschriftung und Wert (Angaben in Grafik-Einheiten) */
   .anlage svg text.lbl{transform:translateY(-6px)}
   .anlage svg text.big{transform:translateY(8px)}
@@ -328,11 +346,17 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage svg text.lbl.spr{transform:translateY(6px)}
   .anlage svg #sRadL{transform:none}
   .anlage svg .vlTxt{transform:translateY(2px)}
-  .anlage svg .rlTxt{transform:translateY(14px)}
+  .anlage svg .rlTxt{transform:translateY(-2px)}
   .anlage svg .vlTxt .lbl,.anlage svg .rlTxt .lbl{font-size:14px;letter-spacing:.03em}
   .anlage svg .vlTxt .lbl{font-size:12px}   /* sitzt zwischen Speicher- und Heizungsleitung */
 }
 /* Animationen in der Instanz abgeschaltet */
+/* Standardansicht: Grafik nur mit den wichtigsten Werten, Kaeltekreis ohne Messwerte */
+html.einfach .anlage .erw,html.einfach .anlage #sUnit .kk{display:none}
+.ansicht{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:999px;white-space:nowrap;flex:0 0 auto;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-weight:700;font-size:13px}
+.ansicht.an{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 16%,var(--surface-2));color:var(--accent-text,var(--fg))}
+.ansicht i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.35}.ansicht.an i{opacity:1}
+.kopf-r{display:flex;gap:8px;align-items:center;flex:0 0 auto}
 html.still *,html.still *::before,html.still *::after{animation:none!important}
 html.still .anlage .flow{display:none} html.still .anlage .radiator.warm .rad-waerme path{opacity:.5}
 @media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
@@ -347,6 +371,10 @@ html.still .anlage .flow{display:none} html.still .anlage .radiator.warm .rad-wa
 const INIT = /*BHP_INIT*/null;
 const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.values : {};
 if (INIT && INIT.anim === false) document.documentElement.classList.add('still');
+// Standard oder erweitert: Vorgabe aus der Instanz, die Wahl in der Kachel merkt sich jedes Geraet selbst
+let erweitert = !!(INIT && INIT.erweitert);
+try { const g = localStorage.getItem('bhpErweitert'); if (g !== null) erweitert = g === '1'; } catch (e) {}
+document.documentElement.classList.toggle('einfach', !erweitert);
 const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat',StromExtern:'Externe Zähler',Ersparnis:'Ersparnis'};
 const GLOW = {heat: '255,140,66', dhw: '84,172,255', cool: '72,214,198', frost: '150,190,255', ok: '92,201,143', warn: '240,164,58'};
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
@@ -443,6 +471,14 @@ const pc0Aktuell = () => val('B_DurchflussPC0') > 0 && V.__pc0Zeit > 0 && Date.n
 const pc0Gemessen = () => pc0Aktuell() && (!has('B_Heizungspumpe') || on('B_Heizungspumpe'));
 const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_DurchflussPC0Berechnet');
 // Abtauen und 10 min danach: Momentanwerte (Spreizung, Durchfluss, Heizstab) sind dann nicht aussagekraeftig
+// Wie lange der letzte Abtauvorgang her ist (Beginn), kurz: "vor 25 min", "vor 3 h", "vor 2 Tagen"
+function abtauVor() {
+  const t = V.__abtauBeginn;
+  if (!(t > 0)) return '';
+  if (/abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase())) return 'läuft gerade';
+  const min = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+  return 'vor ' + (min < 60 ? min + ' min' : min < 1440 ? Math.floor(min / 60) + ' h' + (min < 600 && min % 60 ? ' ' + (min % 60) + ' min' : '') : Math.floor(min / 1440) + (min < 2880 ? ' Tag' : ' Tagen'));
+}
 const abtauRuhe = () => /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || on('B_ManuelleEnteisung') || (V.__ruheBis || 0) * 1000 > Date.now();
 // Heizstab: Der Status-Wert hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
 const heizstabAn = () => on('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(fmt('B_Zusatzheizerstatus')).toLowerCase()));
@@ -471,7 +507,7 @@ function hinweise() {
   if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && q0 > 0 && q1 > 0) {
     const w = num(q0, 0) + ' / ' + num(q1, 0) + ' l/h' + (pc0Gemessen() ? '' : ' (PC0 berechnet)');
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', w + ' · WP schaltet früher ab']);
-    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', w + ' · Spreizungs-Assistent unter Wärmepumpe']);
+    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', w + ' · Spreizungs-Assistent: Wärmepumpe, erweiterte Ansicht']);
   }
   if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
   // Warmwasser: nicht, solange der Kompressor laeuft (Wechselbetrieb heizt erst fertig) oder Warmwasser abgeschaltet ist
@@ -503,10 +539,10 @@ function zeile(id, opts = {}) {
   if (!has(id)) return '';
   const m = M[id], name = opts.name || m.n, meta = opts.meta ? `<div class="meta">${opts.meta}</div>` : '';
   if (m.t === 3 && !m.w && String(fmt(id)).length > 18)
-    return `<div class="row" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
+    return `<div class="row wert-zeile" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
     <span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta}<div class="langtext">${esc(fmt(id))}</div></div></div>`;
-  const leuchtet = m.t === 0 ? !!val(id) : !!opts.on;
-  return `<div class="row ${leuchtet ? 'on' : ''}" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
+  const leuchtet = m.t === 0 ? !!val(id) : !!opts.on, status = m.t === 0 || opts.on !== undefined;
+  return `<div class="row ${leuchtet ? 'on' : ''} ${status ? '' : 'wert-zeile'}" style="--lc:${opts.lc || '92,201,143'}" data-name="${esc((name + ' ' + (CATS[m.c] || '')).toLowerCase())}">
     <span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta}</div>${steuer(id)}</div>`;
 }
 // Werte, die nur bei eingeschwungenem Kompressor gelten (ab 10 min Laufzeit): statt "0" einen Hinweis zeigen
@@ -515,8 +551,16 @@ function zeileLauf(id, opts) {
   if (val(id) > 0) return zeile(id, opts);
   return zeileX(opts.name || M[id].n, '–', on('B_KompressorAktiv') ? 'Kompressor läuft an – gültig ab 10 min Laufzeit' : 'nur bei laufendem Kompressor');
 }
+// Uhrzeit als Minuten seit Mitternacht (EMS-ESP), angezeigt als hh:mm; aenderbar in 15-min-Schritten
+const hhmm = v => Number.isFinite(Number(v)) ? String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(Math.round(v % 60)).padStart(2, '0') : '–';
+function uhrzeitZeile(id, name) {
+  if (!has(id)) return '';
+  if (!M[id].w) return zeileX(name, hhmm(val(id)));
+  const a = `data-step="${id}" data-s="15" data-min="0" data-max="1425"`;
+  return `<div class="row wert-zeile"><span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div></div><span class="step"><button ${a} data-d="-1" aria-label="${esc(name)} früher">−</button><output>${hhmm(val(id))}</output><button ${a} data-d="1" aria-label="${esc(name)} später">+</button></span></div>`;
+}
 function zeileX(name, wert, meta = '') {
-  return `<div class="row"><span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div><span class="wert">${wert}</span></div>`;
+  return `<div class="row wert-zeile"><span class="dot"></span><div class="ln"><div class="name">${esc(name)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div><span class="wert">${wert}</span></div>`;
 }
 function steuer(id) {
   const m = M[id], p = prof(id), v = val(id);
@@ -532,10 +576,12 @@ function chipsFuer(id, label) {
   if (!has(id) || !prof(id).e) return '';
   return `<div class="sec"><div class="label">${label}</div><div class="chips">${prof(id).e.map(e => `<button class="chip ${e[0] === val(id) ? 'active' : ''}" data-chip="${id}" data-v="${e[0]}">${esc(e[1])}</button>`).join('')}</div></div>`;
 }
-function regler(id, label, min, max, step) {
+// Sollwert mit − und +: jeder Tipp aendert um "step" innerhalb min..max
+function stellen(id, label, min, max, step, meta = '', klein = false) {
   if (!has(id) || !M[id].w) return '';
-  const v = val(id) ?? min, p = Math.max(0, Math.min(100, (v - min) / (max - min) * 100));
-  return `<div class="ctl"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${p}%" data-range="${id}" aria-label="${esc(label)}"><output>${esc(fmt(id))}</output></div>`;
+  const v = val(id), a = `data-step="${id}" data-s="${step}" data-min="${min}" data-max="${max}"`;
+  return `<div class="stell ${klein ? 'klein' : ''}"><div class="stell-t"><b>${esc(label)}</b>${meta ? `<span>${meta}</span>` : ''}</div><div class="stell-k">
+    <button ${a} data-d="-1" aria-label="${esc(label)} verringern">−</button><output>${v === undefined || v === null || !Number.isFinite(Number(v)) ? '–' : num(v, 1) + ' °C'}</output><button ${a} data-d="1" aria-label="${esc(label)} erhöhen">+</button></div></div>`;
 }
 const sec = (label, inhalt, zwei = false) => inhalt.trim() ? `<div class="sec"><div class="label">${label}</div><div class="rows ${zwei ? 'zwei' : ''}">${inhalt}</div></div>` : '';
 
@@ -554,26 +600,27 @@ function kleineKarte() {
 function kopf(m) {
   return `<div class="top" style="${glowStyle(GLOW[m.k], m.k ? 1 : 0)}">
     <div class="brand"><div class="t">Wärmepumpe</div><div class="s">${esc(m.t)}${has('T_HK1Betriebsart') ? ' · ' + esc(fmt('T_HK1Betriebsart')) : ''} · aktualisiert ${esc(zuletzt)}</div></div>
-    ${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}
+    <div class="kopf-r"><button class="ansicht ${erweitert ? 'an' : ''}" data-act="ansicht" aria-pressed="${erweitert}" title="Mehr Werte und Bereiche anzeigen"><i></i>Erweitert</button>${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}</div>
   </div>`;
 }
 
 function uebersicht() {
   const m = modus(), k = kennzahlen(), h = hinweise();
   const schwer = h.filter(x => x[0] !== 'info').length;
-  const raumSoll = has(ROOM) && M[ROOM].w ? `<div class="raumsoll">${regler(ROOM, 'Raum-Soll', 15, 26, .5)}</div>` : '';
+  const raumSoll = has(ROOM) && M[ROOM].w ? `<div class="raumsoll">${stellen(ROOM, 'Raum-Soll', 15, 26, .5, 'Temperatur, auf die die Heizung regelt')}</div>` : '';
   const betrieb = has('T_HK1Betriebsart') ? `<div class="sec"><div class="label">Betriebsart Heizkreis 1</div><div class="hs">${prof('T_HK1Betriebsart').e.map(e => {
       const sel = e[0] === val('T_HK1Betriebsart');
       return `<button class="hsb ${sel ? 'sel' : 'off'}" data-chip="T_HK1Betriebsart" data-v="${e[0]}" style="${glowStyle(sel ? (GLOW[m.k] || GLOW.ok) : '', sel ? .5 : 0)}"><b>${esc(e[1])}</b><span>${sel ? 'aktiv' : 'wählen'}</span></button>`;
     }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div>${raumSoll}</div>` : (raumSoll ? `<div class="sec">${raumSoll}</div>` : '');
 
   const karten = [
-    karte('ef', 'Effizienz', 'AZ ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (k.copStunde !== null ? `1 h ${num(k.copStunde, 1)} · ` : k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}`, '', ''),
+    karte('ef', 'Effizienz', 'AZ ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (erweitert ? (k.copStunde !== null ? `1 h ${num(k.copStunde, 1)} · ` : k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}` : (k.copStunde !== null ? `letzte Stunde ${num(k.copStunde, 1)}` : k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)}` : 'Arbeitszahl gesamt')), '', ''),
     karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
     spKarte(),
-    hkKarte(),
-    abKarte(),
-    karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '')
+    // Standardansicht: nur Effizienz, Hinweise, Ersparnis – Abgleich nur, wenn er etwas empfiehlt
+    erweitert ? hkKarte() : '',
+    erweitert || (V.__ab && V.__ab.status === 'fertig' && V.__ab.kurve && (V.__ab.kurve.richtung !== 0 || V.__ab.raeume.some(r => r.stufe > 0))) ? abKarte() : '',
+    erweitert ? karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '') : ''
   ].filter(Boolean);
   const anzahl = karten.length;
 
@@ -638,7 +685,7 @@ function aussengeraet() {
     ${kkWert('B_TR6', 240, 268, 'HG', 'end', 'Heißgas')}
     ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
   </g></g>
-  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL"><tspan id="sUnitT">–</tspan><tspan id="sKkD"></tspan></text>`;
+  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL"><tspan id="sUnitT">–</tspan><tspan id="sKkD" class="erw"></tspan></text>`;
 }
 const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
   <svg viewBox="0 0 680 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
@@ -654,9 +701,9 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <rect x="8" y="26" width="160" height="46" rx="8" data-geh="au" style="fill:transparent"><title>Außen öffnen</title></rect>
     <text class="big" x="18" y="60" data-geh="au" data-sv="B_Aussentemperatur">–</text>
     <text class="tag" x="20" y="78" id="sFrost" style="fill:var(--lock)" opacity="0">FROST</text>
-    <text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
-    <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text>
-    ${has('B_AbtauHeute') ? `<g class="abtauTxt" data-geh="wp"><title>Abtauvorgänge heute${has('B_AbtauDauer') ? ' · letzter Abtauvorgang in Minuten' : ''}</title><text class="lbl" x="150" y="78">Abtauen heute</text><text class="val" x="150" y="94"><tspan data-sv="B_AbtauHeute">–</tspan><tspan class="lbl" id="sAbtauD" dx="6"></tspan></text></g>` : ''}
+    <g class="erw"><text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
+    <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text></g>
+    ${has('B_AbtauHeute') ? `<g class="abtauTxt" data-geh="wp"><title>Abtauvorgänge heute${has('B_AbtauDauer') ? ' · letzter Abtauvorgang in Minuten' : ''}</title><text class="lbl" x="150" y="78">Abtauen heute</text><text class="val" x="150" y="94"><tspan data-sv="B_AbtauHeute">–</tspan><tspan class="lbl erw" id="sAbtauD" dx="6"></tspan></text><text class="lbl" x="150" y="110" id="sAbtauVor"></text></g>` : ''}
     <g transform="translate(0 40)">
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
     <g transform="translate(80 0)">
@@ -664,8 +711,9 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <rect class="wall" x="196" y="58" width="392" height="232" rx="4"/>
     <text class="lbl" x="216" y="90">Raum · Soll</text>
     <text class="val gross" x="216" y="112" data-sv="T_HK1GewaehltRaumTemp">–</text>
-    <text class="lbl" x="330" y="90">Systemdruck</text>
-    <text class="val gross" x="330" y="112" id="sPress" data-sv="B_Systemdruck">–</text>
+    ${has('B_COPStunde') ? `<g class="azTxt" data-geh="ef"><title>Arbeitszahl der letzten Stunde: Wärme ÷ Strom aus den Zählerständen</title><text class="lbl" x="440" y="90">AZ 1 h</text><text class="val gross" x="440" y="112" id="sAz">–</text></g>` : ''}
+    <g class="erw"><text class="lbl" x="330" y="90">Systemdruck</text>
+    <text class="val gross" x="330" y="112" id="sPress" data-sv="B_Systemdruck">–</text></g>
     <path class="pipe" id="sWWPipe" d="M226 232 V186 H500"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
@@ -710,7 +758,7 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <g class="vlTxt"><text class="lbl" x="236" y="204">Vorlauf</text><text class="val" x="236" y="220" data-sv="B_VorlaufAktuell">–</text></g>
     <g class="rlTxt"><text class="lbl" x="206" y="266">Rücklauf</text><text class="val" x="206" y="282" data-sv="B_Ruecklauftemperatur">–</text></g>
     ${has('B_PumpePC1') ? `<g id="sPC1" class="pumpe" data-geh="hk"><title>Pumpe PC1 Heizkreis</title><circle cx="268" cy="232" r="7.5"/><path d="M265 228 L272 232 L265 236"/></g>` : ''}
-    <text class="lbl spr" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
+    <text class="lbl spr erw" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
     <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="500" y="127" width="72" height="144" rx="24"/>
     <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M440 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V200 H440 Z"/></g></g>
@@ -753,7 +801,9 @@ function szeneAktualisieren() {
   q('#sFWW').classList.toggle('on', wwWeg);
   q('#sWWPipe').classList.toggle('hot', wwWeg);
   if (q('#sPC1')) q('#sPC1').classList.toggle('an', on('B_PumpePC1'));
-  if (q('#sAbtauD')) q('#sAbtauD').textContent = val('B_AbtauHeute') > 0 && val('B_AbtauDauer') > 0 ? 'zuletzt ' + fmt('B_AbtauDauer') : '';
+  if (q('#sAbtauD')) q('#sAbtauD').textContent = val('B_AbtauHeute') > 0 && val('B_AbtauDauer') > 0 ? 'Dauer ' + fmt('B_AbtauDauer') : '';
+  if (q('#sAbtauVor')) q('#sAbtauVor').textContent = abtauVor();
+  if (q('#sAz')) { const az = kennzahlen().copStunde; q('#sAz').textContent = az === null ? '–' : num(az, 1); }
   // Heizkreis: Fußboden (Heizungstyp 3) oder Heizkörper (1, 2 oder unbekannt)
   const typ = val('T_HK1Heizungstyp'), fbh = typ === 3, heizt = !wwWeg && (on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
   q('#sHkFbh').style.display = fbh ? '' : 'none';
@@ -811,7 +861,7 @@ const HK_MODUS = 'T_HK1Steuermodus';
 /* ---- Spreizungs-Assistent: Spreizung TC3/TC0 so einstellen, dass WP-Kreis (PC0) und Heizkreis (PC1) etwa gleich viel foerdern ----
    Bosch-Doku: Bei Speicher im Stich sollen beide Kreise gleich viel foerdern. PC0 > PC1: warmes Wasser laeuft ueber den
    Speicher zurueck, die WP schaltet frueher ab. PC0 < PC1: Ruecklauf mischt sich in den Vorlauf, die Regelung hebt TC3 an. */
-let szEntwurf = null;
+let szEntwurf = null, szOffen = false;
 function szDaten() {
   const tc0 = val('B_TC0'), tc3 = val('B_TC3') || val('B_TC1'), t0 = val('B_VorlaufAktuell'), p = (val('B_Kompressorleistung') || 0) * 1000;
   const q0 = pc0Fluss(), q0gemessen = pc0Gemessen(), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
@@ -828,8 +878,11 @@ function szDaten() {
   d.amMinimum = d.ist !== null && d.ist < soll - 0.5;
   const basis = Math.min(soll, d.ist ?? soll);
   if (d.verhaeltnis < 0.85) {                                    // WP-Kreis foerdert zu wenig -> Spreizung verkleinern
-    d.ziel = Math.max(min, d.spreizungHK);
+    // nie ueber die heutige Spreizung (sonst waere es keine Verkleinerung) – unplausible Durchfluesse liefern sonst Werte wie 700 K
+    d.ziel = Math.min(basis, Math.max(min, d.spreizungHK));
     d.vorschlag = Math.max(d.ziel, basis - schritt);
+    // Heizkreis-Spreizung groesser als die WP-Spreizung passt nicht zu "PC0 < PC1" – Messwerte widersprechen sich
+    if (d.spreizungHK > basis + 0.5) { d.unplausibel = true; delete d.vorschlag; }
     d.grund = 'Der Heizkreis fördert mehr als der WP-Kreis – eine kleinere Spreizung erhöht den Durchfluss PC0.';
   } else if (d.verhaeltnis > 1.15) {                             // WP-Kreis foerdert zu viel -> Spreizung vergroessern
     d.ziel = Math.min(10, d.spreizungHK);
@@ -899,9 +952,7 @@ function szAssistent() {
     inhalt = `<div class="muted">${abtauRuhe() ? 'Abtauen oder kurz danach – ausgewertet wird erst 10 Minuten nach dem Abtauen.' : d.ww ? 'Gerade läuft Warmwasser – ausgewertet wird nur der Heizbetrieb.' : 'Aussagekräftig erst im eingeschwungenen Heizbetrieb (Kompressor seit mindestens 10 Minuten an).'} Einstellen kannst du trotzdem.</div>`;
   } else {
     const ampel = d.verhaeltnis < 0.85 || d.verhaeltnis > 1.15 ? 'warn' : 'ok';
-    inhalt = `<div class="rows">${r('Spreizung WP-Kreis (TC3 − TC0)', num(d.ist, 1) + ' K', 'Soll ' + num(d.soll, 1) + ' K')}
-      ${r('Durchfluss WP-Kreis PC0', num(d.q0, 0) + ' l/h', d.q0gemessen ? 'gemessen' : 'berechnet')}${r('Durchfluss Heizkreis PC1', num(d.q1, 0) + ' l/h', 'gemessen')}
-      ${r('Verhältnis PC0 : PC1', `<span style="color:var(--${ampel})">${num(d.verhaeltnis, 2)}</span>`, 'ideal etwa 1 (Bosch-Doku, Speicher im Stich)')}
+    inhalt = `<div class="rows">${r('Verhältnis PC0 : PC1', `<span style="color:var(--${ampel})">${num(d.verhaeltnis, 2)}</span>`, 'ideal etwa 1 (Bosch-Doku, Speicher im Stich)')}
       ${d.mischung !== null ? r('Beimischung im Vorlauf (TC3 − T0)', num(d.mischung, 1) + ' K', 'so viel kälter kommt der Vorlauf im Heizkreis an') : ''}
       ${r('Spreizung im Heizkreis (geschätzt)', num(d.spreizungHK, 1) + ' K', 'Leistung ÷ Durchfluss PC1')}</div>`;
     if (d.amMinimum) inhalt += `<div class="hinweis info"><b>Pumpe am Minimum</b><span>Soll ${num(d.soll, 1)} K, erreicht werden nur ${num(d.ist, 1)} K${has('B_Zirkpumpendrehzahl') ? ' bei ' + esc(fmt('B_Zirkpumpendrehzahl')) + ' Drehzahl PC0' : ''}. PC0 fördert schon so wenig wie möglich – ein Soll über ${num(d.ist, 1)} K hat keine Wirkung.</span><span class="muted"></span></div>`;
@@ -914,7 +965,8 @@ function szAssistent() {
         <span class="muted">${szText(w)}</span>
         <button class="chip" data-szvorschlag="${d.vorschlag}">als Entwurf</button></div>`;
     } else {
-      inhalt += `<div class="hinweis ok"><b>Passt</b><span>WP-Kreis und Heizkreis fördern etwa gleich viel.</span><span class="muted"></span></div>`;
+      inhalt += d.verhaeltnis >= 0.85 && d.verhaeltnis <= 1.15 ? `<div class="hinweis ok"><b>Passt</b><span>WP-Kreis und Heizkreis fördern etwa gleich viel.</span><span class="muted"></span></div>`
+        : `<div class="hinweis info"><b>Keine Empfehlung</b><span>${d.unplausibel ? 'Durchflüsse und Leistung passen nicht zusammen – bitte die Messwerte prüfen.' : 'Mit der Spreizung allein lässt sich das Verhältnis nicht weiter verbessern.'}</span><span class="muted"></span></div>`;
     }
   }
   const geaendert = szEntwurf !== null && Math.abs(szEntwurf - d.soll) >= 0.05;
@@ -922,7 +974,12 @@ function szAssistent() {
     <span class="step"><button data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${num(soll, 1)} K</output><button data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span></div>`;
   const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.netto <= 0 ? 'ok' : 'info'}"><b>Wirkung (Schätzung)</b><span>${szText(w)}</span><span class="muted">PC1 ${num(d.q1, 0)} l/h</span></div>`; })() : '';
   const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
-  return `<div class="sec"><div class="label">Spreizungs-Assistent – jetzt</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
+  // zugeklappt: eine Zeile mit dem Ergebnis; ein offener Entwurf haelt den Assistenten offen
+  if (!szOffen && !geaendert) {
+    const kurz = !d.gueltig ? 'wertet im eingeschwungenen Heizbetrieb aus' : 'PC0 : PC1 ' + num(d.verhaeltnis, 2) + (d.vorschlag !== undefined ? ' · Vorschlag ' + num(d.vorschlag, 1) + ' K' : d.verhaeltnis >= 0.85 && d.verhaeltnis <= 1.15 ? ' · passt' : ' · keine Empfehlung');
+    return `<div class="sec"><button class="sz-kopf" data-act="szAuf" aria-expanded="false"><b>Spreizungs-Assistent</b><span>${kurz}</span><i>▾</i></button></div>`;
+  }
+  return `<div class="sec"><button class="sz-kopf offen" data-act="szAuf" aria-expanded="true"><b>Spreizungs-Assistent – jetzt</b><span>zuklappen</span><i>▴</i></button>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
     </div>${szBereich(d)}<div class="sec"><div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, die „Arbeitszahl letzte Stunde“ unter Effizienz größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
 }
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
@@ -961,7 +1018,13 @@ function hkGrafik(ist, neu) {
   for (let x = Math.ceil(x0 / 5) * 5; x <= x1; x += 5) g += `<line x1="${px(x)}" x2="${px(x)}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/><text x="${px(x)}" y="${H - B + 18}" text-anchor="middle">${x}°</text>`;
   for (let y = y0; y <= y1; y += 10) g += `<line x1="${L}" x2="${W - R}" y1="${py(y)}" y2="${py(y)}" style="stroke:var(--line)"/><text x="${L - 8}" y="${py(y) + 4}" text-anchor="end">${y}°</text>`;
   const pfad = w => { let d = ''; for (let x = x0; x <= x1; x += 0.5) { const y = hkVorlauf(w, x); if (y !== null) d += (d ? 'L' : 'M') + px(x).toFixed(1) + ' ' + py(y).toFixed(1); } return d; };
-  const grenze = w => `<line x1="${px(w.grenze)}" x2="${px(w.grenze)}" y1="${T}" y2="${H - B}" style="stroke:var(--faint);stroke-dasharray:3 4"/><text x="${px(w.grenze) + 4}" y="${T + 12}" style="fill:var(--muted)">Heizgrenze</text>`;
+  // Heizgrenze: Beschriftung links der Linie, wenn rechts kein Platz ist; liegt sie ausserhalb der Achse, nur als Text am Rand
+  const grenze = w => {
+    if (!Number.isFinite(Number(w.grenze))) return '';
+    const innen = w.grenze >= x0 && w.grenze <= x1, x = px(Math.max(x0, Math.min(x1, w.grenze))), links = x + 80 > W - R;
+    return (innen ? `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" style="stroke:var(--faint);stroke-dasharray:3 4"/>` : '') +
+      `<text x="${links ? x - 4 : x + 4}" y="${T + 12}" text-anchor="${links ? 'end' : 'start'}" style="fill:var(--muted)">Heizgrenze${innen ? '' : ' ' + num(w.grenze, 0) + '°'}</text>`;
+  };
   g += `<line x1="${px(nat)}" x2="${px(nat)}" y1="${T}" y2="${H - B}" style="stroke:var(--faint);stroke-dasharray:3 4"/><text x="${px(nat) + 4}" y="${H - B - 6}" style="fill:var(--muted)">Norm ${num(nat, 0)}°</text>`;
   g += grenze(neu || ist);
   g += `<path d="${pfad(ist)}" style="fill:none;stroke:var(--accent);stroke-width:${neu ? 2 : 3};opacity:${neu ? .45 : 1}"/>`;
@@ -1064,41 +1127,42 @@ const DETAIL = {
   hk() {
     const k = kennzahlen();
     return rahmen('Heizkreis 1', `${esc(fmt('B_VorlaufAktuell'))} Vorlauf · ${on('B_HeizenAktiv') ? 'heizt' : 'heizt nicht'}`,
-      chipsFuer('T_HK1Betriebsart', 'Betriebsart') + chipsFuer('T_HK1WPModus', 'Wärmepumpen-Modus') + chipsFuer('T_HK1SommerEinstellung', 'Sommer / Winter') +
-      `<div class="sec"><div class="label">Solltemperaturen</div>${regler(ROOM, 'Raum Soll', 15, 28, .5)}${regler('T_HK1Komforttemperatur', 'Komfort', 15, 28, .5)}${regler('T_HK1EcoTemp', 'Eco', 10, 24, .5)}</div>` +
-      sec('Temperaturen', zeile('B_VorlaufAktuell', {name: 'Vorlauf', meta: 'berechnet ' + esc(fmt('T_HK1BerechneteVorlauf'))}) +
-        (has('T_HK1BerechneteVorlauf') ? zeileX('Schaltpunkte Kompressor', `ein ≤ ${num(val('T_HK1BerechneteVorlauf') - 2, 0)} · aus ≥ ${num(val('T_HK1BerechneteVorlauf') + 4, 0)} °C`, 'Vorlauf T0 gegen Soll −2 / +4 K') : '') + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf WP-Kreis (TC0)'}) +
-        zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + zeile('T_HK1MinVorlauf', {name: 'Vorlauf min'}) + zeile('T_HK1MaxVorlauf', {name: 'Vorlauf max'}) +
-        zeile('B_HydrWeiche', {name: 'Hydraulische Weiche'}) + zeile('T_HK1Temperaturanhebung', {name: 'Temperaturanhebung'}) + zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) +
-      sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + zeile('T_Abwesend', {name: 'Abwesend'}) +
+      chipsFuer('T_HK1Betriebsart', 'Betriebsart') + (erweitert ? chipsFuer('T_HK1WPModus', 'Wärmepumpen-Modus') : '') + chipsFuer('T_HK1SommerEinstellung', 'Sommer / Winter') +
+      `<div class="sec"><div class="label">Solltemperaturen</div><div class="stell-liste">${stellen(ROOM, 'Raum-Soll', 15, 28, .5, 'gilt jetzt', true)}${stellen('T_HK1Komforttemperatur', 'Komfort', 15, 28, .5, 'Automatik, Heizzeit', true)}${stellen('T_HK1EcoTemp', 'Eco', 10, 24, .5, 'Automatik, Absenkung', true)}</div></div>` +
+      sec('Messwerte', zeile('B_VorlaufAktuell', {name: 'Vorlauf', meta: 'berechnet ' + esc(fmt('T_HK1BerechneteVorlauf'))}) +
+        (has('T_HK1BerechneteVorlauf') ? zeileX('Schaltpunkte Kompressor', `${num(val('T_HK1BerechneteVorlauf') - 2, 0)} / ${num(val('T_HK1BerechneteVorlauf') + 4, 0)} °C`, 'ein unter / aus über · Vorlauf T0 gegen Soll −2 / +4 K') : '') + zeile('B_HydrWeiche', {name: 'Hydraulische Weiche'}), true) +
+      (erweitert ? sec('Einstellungen', zeile('T_HK1MinVorlauf', {name: 'Vorlauf min'}) + zeile('T_HK1MaxVorlauf', {name: 'Vorlauf max'}) +
+        zeile('T_HK1Temperaturanhebung', {name: 'Temperaturanhebung'}) + zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) : '') +
+      sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + (erweitert ? zeile('T_Abwesend', {name: 'Abwesend'}) : '') +
         zeile('T_HK1Urlaubsmodus', {name: 'Urlaubsmodus'}) + zeile('T_HK1Sommerbetrieb', {name: 'Sommerbetrieb'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1 (Heizkreis)'}), true));
   },
   ww() {
     const wm = wwModus();
     const modi = Object.entries(WW_MODI).filter(([, d]) => has(d[1])).map(([key, [n, s, e]]) => `<tr class="${wm && wm.k === key ? 'aktiv' : ''}"><td><b>${n}</b>${wm && wm.k === key ? '<div class="j">jetzt aktiv</div>' : ''}</td><td class="z">${steuer(s)}</td><td class="z">${has(e) ? steuer(e) : '–'}</td></tr>`).join('');
     return rahmen('Warmwasser', `${esc(fmt('B_WWKInternTemp'))}${wm ? ` · ${wm.name}: Start ${num(wm.start, 0)} / Stopp ${num(wm.stopp, 0)} °C` : ''}${on('B_WWKLaden') ? ' · lädt' : ''}`,
-      chipsFuer('T_WWKBetriebsart', 'Modus') +
+      chipsFuer('T_WWKBetriebsart', 'Modus') + chipsFuer('B_WWKKomfortModus', 'Komfortstufe') +
       (modi ? `<div class="sec"><div class="label">Start- und Stopptemperatur je Modus</div><table class="ab-tab ww-tab"><tr><th>Modus</th><th class="z">Start unter</th><th class="z">Stopp bei</th></tr>${modi}</table><div class="muted hk-hinweis">Unter der Starttemperatur beginnt die Ladung, bei der Stopptemperatur endet sie. Welcher Modus gilt, legt das Zeitprogramm fest.</div></div>` : '') +
       `<div class="sec">${has('B_WWKEinmalladung') ? `<div class="chips"><button class="chip ${on('B_WWKEinmalladung') ? 'active' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">Einmalladung ${on('B_WWKEinmalladung') ? 'läuft' : 'starten'}</button></div>` : ''}</div>` +
       sec('Status', zeile('B_WWKLaden', {name: 'Ladung', lc: GLOW.dhw}) + zeile('B_WarmwasserAktiv', {name: 'Warmwasser aktiv', lc: GLOW.dhw}) + zeile('B_WWKTempOK', {name: 'Temperatur ok'}) +
         zeile('B_WWKDreiWegeAktiv', {name: '3-Wege-Ventil'}) + zeile('B_WWKExternTemp', {name: 'Temperatur TW1'}) + zeile('B_WWKDurchfluss', {name: 'Durchfluss'}), true) +
       chipsFuer('T_WWKZirkModus', 'Zirkulation') +
-      sec('Desinfektion und Programm', zeile('T_WWKDesinfizieren', {name: 'Desinfektion'}) + zeile('T_WWKDesinfektionstag', {name: 'Tag'}) + zeile('B_WWKDesinfektionTemp', {name: 'Temperatur'}) +
-        zeile('B_WWKKomfortModus', {name: 'Komfort'}) + zeile('B_WWKStartsWP', {name: 'Starts'}) + zeile('B_BetriebszeitKompWWK', {name: 'Laufzeit Kompressor'}), true));
+      sec('Desinfektion', zeile('T_WWKDesinfizieren', {name: 'Desinfektion'}) + zeile('T_WWKDesinfektionstag', {name: 'Tag'}) + uhrzeitZeile('T_WWKDesinfektionszeit', 'Uhrzeit') + zeile('B_WWKDesinfektionTemp', {name: 'Temperatur'}), true));
   },
   wp() {
-    const comp = on('B_KompressorAktiv');
+    const comp = on('B_KompressorAktiv'), k = kennzahlen();
     return rahmen('Wärmepumpe', comp ? `${esc(fmt('B_Kompressorleistung'))} · ${esc(fmt('B_Kompressordrehzahl'))}` : 'Kompressor aus',
-      szAssistent() +
       chipsFuer('B_Silentmodus', 'Silentmodus') +
       sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Wärmeleistung'}) +
         zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}) +
         zeile('B_AbtauHeute', {name: 'Abtauvorgänge heute'}) + zeile('B_AbtauGestern', {name: 'Abtauvorgänge gestern'}) + zeile('B_AbtauDauer', {name: 'Dauer letzter Abtauvorgang'}) +
-        zeile('B_AbtauGesamt', {name: 'Abtauvorgänge gezählt', meta: 'seit das Modul zählt (Build 42)'}), true) +
-      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: aus Wärmeleistung und TC3−TC0'}) : zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0 · EMS-ESP liefert keinen Messwert'})) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
-        zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
-      sec('Kältekreis', ['B_TC0', 'B_TC1', 'B_TC3', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_TL2', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
+        zeile('B_AbtauGesamt', {name: 'Abtauvorgänge gezählt', meta: 'seit Beginn der Zählung'}), true) +
+      sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_TC3', {name: 'Vorlauf WP-Kreis (TC3)'}) + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf WP-Kreis (TC0)'}) +
+        zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: aus Wärmeleistung und TC3−TC0'}) : zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0 · EMS-ESP liefert keinen Messwert'})) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
+        zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
+      (erweitert ? szAssistent() + sec('Kältekreis', ['B_TC1', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) : '') +
+      (!erweitert ? '' : sec('Laufzeiten und Starts', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
+        zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}) + zeile('B_WWKStartsWP', {name: 'Starts Warmwasser'}), true)) +
       sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true));
   },
   ef() {
@@ -1114,9 +1178,7 @@ const DETAIL = {
         zeile('X_COPExtern', {name: 'Arbeitszahl', meta: 'seit Beginn der Zählung, inkl. Pumpen und Regelung'}), true) : '';
     return rahmen('Effizienz', `Arbeitszahl ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
       ext + `<div class="sec"><div class="label">Wärme und Strom${has('X_StromInnen') ? ' (Aufteilung laut EMS-ESP)' : ''}</div><div class="bars">${bars}</div></div>` +
-      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPStunde', {name: 'Arbeitszahl letzte Stunde', meta: V.__sp && V.__sp.quelle === 'extern' ? 'Wärmezähler ÷ externe Stromzähler, inkl. Abtauen und Pausen' : 'Wärmezähler ÷ aufsummierte Stromaufnahme Kompressor, inkl. Abtauen und Pausen'}) + copJetztZeile(), true) +
-      sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
-        zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
+      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPStunde', {name: 'Arbeitszahl letzte Stunde', meta: V.__sp && V.__sp.quelle === 'extern' ? 'Wärmezähler ÷ externe Stromzähler, inkl. Abtauen und Pausen' : 'Wärmezähler ÷ aufsummierte Stromaufnahme Kompressor, inkl. Abtauen und Pausen'}) + copJetztZeile(), true));
   },
   au() {
     return rahmen('Außen', `${esc(fmt('B_Aussentemperatur'))} · gedämpft ${esc(fmt('T_GedaempfteAussen'))}`,
@@ -1180,10 +1242,12 @@ const DETAIL = {
     const ist = hkIst(), w = hkWerte(), neu = hkEntwurf ? w : null;
     const a = Number(val('T_GedaempfteAussen') ?? val('B_Aussentemperatur') ?? 0), nat = Number(val('T_MinAussentemperatur') ?? -12);
     const vIst = hkVorlauf(ist, a), vNeu = hkVorlauf(w, a);
-    const arten = has(HK_MODUS) ? `<div class="sec"><div class="label">Regelungsart</div><div class="hs">${HK_ARTEN.concat(HK_ARTEN.some(a => a[0] === w.modus) ? [] : [[w.modus, String((prof(HK_MODUS).e.find(e => e[0] === w.modus) || [0, '?'])[1]), 'aktuell eingestellt']]).map(([i, n, t]) => {
+    // Meldet die Regelung eine Art ausserhalb der drei waehlbaren (z. B. "n/a"), keine eigene Karte, nur ein Satz darunter
+    const fremd = HK_ARTEN.some(a => a[0] === w.modus) ? '' : `<div class="muted hk-hinweis">Die Regelung meldet eine hier nicht wählbare Regelungsart (${esc(String((prof(HK_MODUS).e.find(e => e[0] === w.modus) || [0, 'unbekannt'])[1]).replace(/^n\/a$/i, 'unbekannt'))}). Die Kurve gilt nur für „Außentemperatur geführt“ oder „mit Fußpunkt“.</div>`;
+    const arten = has(HK_MODUS) ? `<div class="sec"><div class="label">Regelungsart</div><div class="hs">${HK_ARTEN.map(([i, n, t]) => {
       const sel = i === w.modus, alt = hkEntwurf && 'modus' in hkEntwurf && i === ist.modus;
       return `<button class="hsb ${sel ? 'sel' : 'off'}" data-hkmodus="${i}" style="${glowStyle(sel ? GLOW.heat : '', sel ? .5 : 0)}"><b>${esc(n)}</b><span>${esc(alt ? 'bisher' : t)}</span></button>`;
-    }).join('')}</div></div>` : '';
+    }).join('')}</div>${fremd}</div>` : '';
     const felder = Object.entries(HK).filter(([, d]) => hkFeldAktiv(d, w.modus)).map(([k, d]) => {
       const geaendert = hkEntwurf && k in hkEntwurf;
       return `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">${d[1]}</div><div class="meta">${d[2]}${geaendert ? ' · bisher ' + num(ist[k], 0) + (k === 'offset' || k === 'komfA' ? ' K' : ' °C') : ''}</div></div>
@@ -1342,12 +1406,20 @@ document.addEventListener('click', e => {
     return;
   }
   const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'ansicht') {
+    erweitert = !erweitert;
+    try { localStorage.setItem('bhpErweitert', erweitert ? '1' : '0'); } catch (err) {}
+    document.documentElement.classList.toggle('einfach', !erweitert);
+    zeichnen();
+    return;
+  }
   if (act && act.dataset.act === 'spReset') {
     if (!confirm('Kostenrechnung neu beginnen? Die bisherigen Euro-Beträge werden auf 0 gesetzt.')) return;
     if (typeof requestAction === 'function') requestAction('BilanzKostenNeu', true);
     act.disabled = true; act.textContent = 'wird neu begonnen …';
     return;
   }
+  if (act && act.dataset.act === 'szAuf') { szOffen = !szOffen; zeichnen(); return; }
   if (act && act.dataset.act === 'abReset') {
     if (typeof requestAction === 'function') requestAction('AbgleichReset', true);
     V.__ab = Object.assign({}, V.__ab, {status: 'wartet', stunden: 0, raeume: (V.__ab.raeume || []).map(r => Object.assign({}, r, {ist: null, abw: null, empf: '', stufe: 0, ref: false})), kurve: null});
@@ -1356,7 +1428,13 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-chip]');
   if (c) return setzen(c.dataset.chip, Number(c.dataset.v));
   const st = e.target.closest('[data-step]');
-  if (st) { const id = st.dataset.step, p = prof(id); return setzen(id, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, Number(val(id) ?? 0) + Number(st.dataset.d) * (p.step || 1)))); }
+  if (st) {
+    const id = st.dataset.step, p = prof(id), schritt = Number(st.dataset.s) || p.step || 1;
+    const lo = st.dataset.min !== undefined ? Number(st.dataset.min) : p.min ?? -Infinity, hi = st.dataset.max !== undefined ? Number(st.dataset.max) : p.max ?? Infinity;
+    // auf das Raster runden, damit z. B. 20,3 mit Schritt 0,5 auf 20,5 / 20,0 springt
+    const neu = Math.round((Number(val(id) ?? 0) + Number(st.dataset.d) * schritt) / schritt) * schritt;
+    return setzen(id, Math.min(hi, Math.max(lo, neu)));
+  }
 });
 document.addEventListener('input', e => {
   const el = e.target;

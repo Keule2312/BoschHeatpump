@@ -55,6 +55,7 @@ COP berechnen | COP aus Wärme- und Stromzählern
 Aktualisierungsintervall | Sekunden zwischen „Werte anfordern“ (0 = aus)
 Kachel-Design | Wie Lichtsteuerung, Cockpit oder Klassisch
 Animationen | Lüfter, Strömungspunkte, Wasser im Speicher und Wärme am Heizkörper bewegen sich (Standard an); abgeschaltet steht die Grafik still
+Erweiterte Ansicht als Vorgabe | Aus (Standard): Die Kachel zeigt in der Grafik nur Außen, Abtauen heute (wann zuletzt), Raum-Soll, Arbeitszahl der letzten Stunde, Vor- und Rücklauf, Leistung und Speicher, darunter Effizienz, Hinweise und Ersparnis. Erweitert kommen Kältekreis, Systemdruck, Spreizung, Heizkurve, Abgleich und Alle Werte dazu. Jedes Gerät kann mit dem Schalter „Erweitert“ in der Kachel umschalten und merkt sich die Wahl
 Verlauf aus dem Symcon-Archiv | Abgleich und Ersparnis nutzen geloggte Variablen (Standard an), siehe unten
 
 __Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):

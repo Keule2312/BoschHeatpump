@@ -57,6 +57,11 @@
             "caption": "Animations in the tile (fan, flow, water)"
         },
         {
+            "type": "CheckBox",
+            "name": "ExtendedView",
+            "caption": "Show extended view by default (all values and areas; each device can switch in the tile)"
+        },
+        {
             "type": "ExpansionPanel",
             "caption": "Hydraulic balancing (room temperatures)",
             "items": [
