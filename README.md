@@ -17,7 +17,7 @@ IP-Symcon-Modul für Bosch/Buderus-Wärmepumpen (z. B. CS5800i/CS6800i, WLW176i/
 * Liest Wärmepumpe (`boiler_data`) und Thermostat (`thermostat_data`, Heizkreis 1, Warmwasser) von EMS-ESP.
 * Versteht verschachtelte Daten und Einzel-Topics (`thermostat_data_hc1`, `…_dhw`), Auswahlwerte als Index oder Text.
 * Schaltbare Werte werden über EMS-ESP-Befehle zurückgeschrieben.
-* Berechnet aus den Energiezählern die Arbeitszahl: seit Inbetriebnahme, je Heizen/Warmwasser und für die letzte Stunde (Wärmezähler ÷ externe Stromzähler bzw. aufsummierte Stromaufnahme). Der Momentan-COP ist nur grob, weil EMS-ESP die Wärmeleistung in ganzen kW meldet.
+* Berechnet aus den Energiezählern die Arbeitszahl: seit Inbetriebnahme, je Heizen/Warmwasser und für die letzte Stunde (Wärmezähler ÷ externe Stromzähler bzw. Stromzähler der Wärmepumpe; nach einem Neustart oder Update holt das Modul den Stand von vor einer Stunde aus dem Archiv, sofern beide Zähler geloggt sind, sonst ist der Wert nach 45 Minuten da). Der Momentan-COP ist nur grob, weil EMS-ESP die Wärmeleistung in ganzen kW meldet.
 * Eigene Kachel für die Visualisierung mit Anlagengrafik im Stil der Lichtsteuerung.
 
 ### 2. Voraussetzungen

@@ -1035,7 +1035,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
         $abtau = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0)];
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund')];
     }
 
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
@@ -1137,7 +1137,8 @@ class BoschHeatpump extends IPSModuleStrict
     /**
      * Arbeitszahl der letzten Stunde aus Zaehlerstaenden statt aus Momentanwerten: EMS-ESP meldet die Waermeleistung (hppower)
      * nur in ganzen kW, der Momentan-COP schwankt dadurch um bis zu ±25 %. Waerme: Waermezaehler (0,01 kWh).
-     * Strom: externe Zaehler (Innen- + Aussenmodul), sonst die ueber die Zeit aufsummierte Stromaufnahme des Kompressors.
+     * Strom: externe Zaehler (Innen- + Aussenmodul), sonst der Stromzaehler der Waermepumpe (metertotal, 0,01 kWh); liefert er nur
+     * ganze kWh, die ueber die Zeit aufsummierte Stromaufnahme des Kompressors. Nach Neustart/Update Startwert aus dem Archiv.
      * Abtauen, Anlauf und Pausen sind ehrlich enthalten. 0 = zu wenig Betrieb in der Stunde.
      */
     private function CalculateCOPStunde(): array
@@ -1149,20 +1150,21 @@ class BoschHeatpump extends IPSModuleStrict
         $heat = $this->Hat('B_GesamtEnergie') ? (float) $this->GetValue('B_GesamtEnergie')
             : ($this->Hat('B_HeizenEnergie') ? (float) $this->GetValue('B_HeizenEnergie') + ($this->Hat('B_WWKEnergie') ? (float) $this->GetValue('B_WWKEnergie') : 0.0) : null);
         if ($heat === null || $heat <= 0) {
-            return [];
+            return $this->COPStundeSetzen(0.0, 'keine Wärmezähler');
         }
-        // Strom: externe Zaehler oder Integral der Kompressor-Stromaufnahme (W -> kWh)
+        // Strom, Reserve: Integral der Kompressor-Stromaufnahme (W -> kWh), falls der Zaehler nur ganze kWh liefert
         $integ = json_decode($this->GetBuffer('COPIntegral'), true) ?: ['t' => $jetzt, 'p' => 0.0, 'e' => 0.0];
         $p = $this->Hat('B_AktKompressorleistung') ? max(0.0, (float) $this->GetValue('B_AktKompressorleistung')) : 0.0;
         $dt = min(300, max(0, $jetzt - (int) $integ['t']));   // Luecken > 5 min nicht hochrechnen
         $integ = ['t' => $jetzt, 'p' => $p, 'e' => (float) $integ['e'] + ($integ['p'] + $p) / 2 * $dt / 3600000];
         $this->SetBuffer('COPIntegral', json_encode($integ));
+        // Strom: externe Zaehler, sonst der Stromzaehler der Waermepumpe (metertotal, 0,01 kWh)
         $extern = $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0;
         if ($extern) {
             $x = $this->ExternSummen();
             $el = ($x['innen'] ?? 0.0) + ($x['aussen'] ?? 0.0);
         } else {
-            $el = $integ['e'];
+            $el = $this->Hat('B_GesamtVerbrauch') ? (float) $this->GetValue('B_GesamtVerbrauch') : 0.0;
         }
         // Stuetzstellen hoechstens jede Minute, 75 Minuten aufheben
         $verlauf = json_decode($this->GetBuffer('COPVerlauf'), true) ?: [];
@@ -1171,9 +1173,17 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $letzte = end($verlauf);
         if (!$letzte || $jetzt - $letzte['t'] >= 60) {
-            $verlauf[] = ['t' => $jetzt, 'w' => $heat, 'e' => $el, 'x' => $extern];
+            $verlauf[] = ['t' => $jetzt, 'w' => $heat, 'e' => $el, 'i' => $integ['e'], 'x' => $extern];
         }
         $verlauf = array_values(array_filter($verlauf, static fn ($v) => $jetzt - $v['t'] <= 4500));
+        // Nach Neustart oder Modul-Update ist der Puffer leer: Stand von vor einer Stunde aus dem Archiv holen (hoechstens alle 5 min versuchen)
+        if (!$extern && ($verlauf[0]['t'] ?? $jetzt) > $jetzt - 2700 && $jetzt - (int) $this->GetBuffer('COPArchivVersuch') >= 300) {
+            $this->SetBuffer('COPArchivVersuch', (string) $jetzt);
+            $alt = $this->COPArchivStand($jetzt - 3600);
+            if ($alt !== null) {
+                array_unshift($verlauf, ['t' => $jetzt - 3600, 'w' => $alt[0], 'e' => $alt[1], 'i' => null, 'x' => false]);
+            }
+        }
         $this->SetBuffer('COPVerlauf', json_encode($verlauf));
         // aelteste Stuetzstelle, die mindestens 45 Minuten zurueckliegt (bevorzugt rund 60 Minuten)
         $basis = null;
@@ -1185,20 +1195,58 @@ class BoschHeatpump extends IPSModuleStrict
                 }
             }
         }
-        $cop = 0.0;
-        if ($basis !== null) {
-            $dW = $heat - $basis['w'];
-            $dE = $el - $basis['e'];
-            // mindestens 0,1 kWh Strom, sonst lief die Waermepumpe kaum; Zaehlertausch/Spruenge verwerfen
-            if ($dE >= 0.1 && $dW > 0 && $dW / $dE <= 10) {
-                $cop = round($dW / $dE, 2);
-            }
+        if ($basis === null) {
+            $rest = max(1, (int) ceil((2700 - ($jetzt - (int) ($verlauf[0]['t'] ?? $jetzt))) / 60));
+            return $this->COPStundeSetzen(0.0, 'sammelt Zählerstände, noch ' . $rest . ' min');
         }
+        $dW = $heat - $basis['w'];
+        $dE = $el - $basis['e'];
+        // Zaehler nur in ganzen kWh (aeltere Firmware): dann das Integral der Stromaufnahme, sofern vorhanden
+        $ganz = !$extern && fmod($el, 1.0) == 0.0 && fmod((float) $basis['e'], 1.0) == 0.0;
+        if ($ganz && $basis['i'] !== null) {
+            $dE = $integ['e'] - (float) $basis['i'];
+        }
+        $this->SendDebug('AZ letzte Stunde', sprintf('Wärme %.2f kWh, Strom %.2f kWh über %d min', $dW, $dE, intdiv($jetzt - $basis['t'], 60)), 0);
+        // mindestens 0,1 kWh Strom, sonst lief die Waermepumpe kaum; Zaehlertausch/Spruenge verwerfen
+        if ($dE < 0.1) {
+            return $this->COPStundeSetzen(0.0, 'Wärmepumpe lief in der letzten Stunde kaum');
+        }
+        if ($dW <= 0 || $dW / $dE > 10) {
+            return $this->COPStundeSetzen(0.0, $dW <= 0 ? 'Wärmezähler hat sich nicht verändert' : 'Zählerstände unplausibel');
+        }
+        return $this->COPStundeSetzen(round($dW / $dE, 2), '');
+    }
+
+    /** Setzt die Arbeitszahl der letzten Stunde und merkt den Grund, wenn es keine gibt (fuer die Kachel) */
+    private function COPStundeSetzen(float $cop, string $grund): array
+    {
+        $this->SetBuffer('COPGrund', $grund);
         if ($this->GetValue('B_COPStunde') == $cop) {
             return [];
         }
         $this->SetValue('B_COPStunde', $cop);
         return ['B_COPStunde'];
+    }
+
+    /** Waerme- und Stromzaehler zu einem frueheren Zeitpunkt aus dem Symcon-Archiv (beide muessen geloggt sein) */
+    private function COPArchivStand(int $zeit): ?array
+    {
+        $w = $this->EigeneID('B_GesamtEnergie');
+        $e = $this->EigeneID('B_GesamtVerbrauch');
+        if (!$this->Geloggt($w) || !$this->Geloggt($e)) {
+            return null;
+        }
+        $a = $this->Archiv();
+        $stand = [];
+        foreach ([$w, $e] as $var) {
+            // neuester geloggter Wert bis zum Zeitpunkt = Zaehlerstand zu diesem Zeitpunkt
+            $r = @AC_GetLoggedValues($a, $var, 0, $zeit, 1);
+            if (!is_array($r) || !$r || $zeit - (int) $r[0]['TimeStamp'] > 86400) {
+                return null;
+            }
+            $stand[] = (float) $r[0]['Value'];
+        }
+        return $stand;
     }
 
     /** Konfigurierte Raeume mit gueltiger Temperaturvariable */
