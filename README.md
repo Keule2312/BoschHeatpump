@@ -59,7 +59,7 @@ Verlauf aus dem Symcon-Archiv | Abgleich und Ersparnis nutzen geloggte Variablen
 
 __Hydraulischer Abgleich__ (aufklappbarer Bereich im Formular):
 
-Räume mit einer vorhandenen Temperaturvariable eintragen. Der Sollwert ist optional: bei 0 gilt der Raumsollwert der Heizung (HK1), und zwar der zum Zeitpunkt jeder Messung gültige. Das Modul misst alle 10 Minuten, aber nur in der Heizzeit (nicht im Sommerbetrieb, bei Abwesenheit oder Urlaub) im Automatikbetrieb nicht während einer Absenkung des Zeitprogramms samt anschließendem Wiederaufheizen (2 h bei Heizkörpern, 6 h bei Fußbodenheizung). Eine Änderung des Raumsollwerts der Heizung (Manuell: manuelle Temperatur, Automatik: Komforttemperatur) startet die Messung wie eine Änderung der Heizkurve neu, und mittelt über die Messdauer (Standard 48 h). Danach empfiehlt es:
+Räume mit einer vorhandenen Temperaturvariable eintragen. Der Sollwert ist optional: bei 0 gilt der Raumsollwert der Heizung (HK1), und zwar der zum Zeitpunkt jeder Messung gültige. Das Modul misst alle 10 Minuten und mittelt über die Messdauer (Standard 48 h), aber nur in der Heizzeit (nicht im Sommerbetrieb, bei Abwesenheit oder Urlaub) und im Automatikbetrieb nicht während einer Absenkung des Zeitprogramms samt anschließendem Wiederaufheizen (2 h bei Heizkörpern, 6 h bei Fußbodenheizung). Eine Änderung des Raumsollwerts der Heizung (Manuell: manuelle Temperatur, Automatik: Komforttemperatur) startet die Messung wie eine Änderung der Heizkurve neu. Danach empfiehlt es:
 
 * die Heizkurve so einzustellen, dass der kälteste Raum (Referenzraum) sein Soll gerade erreicht,
 * zu warme Räume am Ventilunterteil bzw. an der Rücklaufverschraubung um eine oder zwei Stufen zu drosseln.
@@ -83,7 +83,7 @@ Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermo
 
 ### 6. Visualisierung
 
-Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Ersparnis, Heizkurve und hydraulischen Abgleich.
+Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Ersparnis, Heizkurve und hydraulischen Abgleich. Die Hinweise melden nur, was nicht schon an anderer Stelle steht (Abwesend und Abgleich haben eigene Anzeigen). Spreizung und Durchfluss werden erst ab 10 Minuten Kompressorlaufzeit und nicht beim Abtauen bewertet, Kompressorstarts ohne Warmwasser-Ladungen gezählt, und ein Heizstab bei der Warmwasserladung (z. B. Legionellenschutz) gilt nur als Info.
 
 In der Ansicht __Wärmepumpe__ hilft ein Spreizungs-Assistent, die Spreizung TC3/TC0 so einzustellen, dass WP-Kreis (PC0, berechnet) und Heizkreis (PC1) etwa gleich viel fördern – mit Beimischung, Vorschlag in Schritten, erwarteter Wirkung und Übernahme als Entwurf. Änderungen erscheinen im Verlauf der Ersparnis.
 

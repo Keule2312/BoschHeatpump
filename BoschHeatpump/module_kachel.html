@@ -444,30 +444,39 @@ const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_Durchflus
 const abtauRuhe = () => /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || on('B_ManuelleEnteisung') || (V.__ruheBis || 0) * 1000 > Date.now();
 // Heizstab: Der Status-Wert hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
 const heizstabAn = () => on('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(fmt('B_Zusatzheizerstatus')).toLowerCase()));
+// Kompressor laeuft seit mindestens 10 min und es wird nicht abgetaut: erst dann sind Spreizung und Durchfluss aussagekraeftig
+const eingeschwungen = () => on('B_KompressorAktiv') && V.__kompSeit > 0 && Date.now() - V.__kompSeit * 1000 >= 600000 && !abtauRuhe();
+// Hinweise nur fuer Dinge, die nicht schon an anderer Stelle der Kachel stehen (Abwesend: Schalter und Symbol, Abgleich: eigene Karte)
 function hinweise() {
-  const ruhe = abtauRuhe();
+  const ruhe = abtauRuhe(), stabil = eingeschwungen(), aussen = val('B_Aussentemperatur');
   const k = kennzahlen(), h = [], pr = val('B_Systemdruck'), wt = val('B_WWKInternTemp'), wm = wwModus(), ws = wm ? wm.start : undefined;
   if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv', '']);
-  if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck')]);
+  if (pr !== undefined && pr < 1) h.push(['warn', 'Systemdruck niedrig', fmt('B_Systemdruck') + ' · Wasser nachfüllen lassen']);
   if (pr !== undefined && pr > 2.5) h.push(['warn', 'Systemdruck hoch', fmt('B_Systemdruck')]);
-  const q0 = pc0Fluss(), q1 = val('B_Durchfluss1');
-  if (!ruhe && on('B_HeizenAktiv') && q0 > 0 && q1 > 0) {
-    if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · WP schaltet früher ab']);
-    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', num(q0, 0) + ' / ' + num(q1, 0) + ' l/h · Spreizungs-Assistent unter Wärmepumpe']);
+  if (!ruhe && heizstabAn()) {
+    const ww = on('B_WarmwasserAktiv') || on('B_WWKLaden');
+    h.push([ww ? 'info' : 'warn', 'Elektro-Heizstab in Betrieb', ww ? 'bei der Warmwasserladung, z. B. Legionellenschutz' : (isOn('B_Zusatzheizerstatus') ? fmt('B_Zusatzheizerstatus') + ' · ' : '') + 'hoher Stromverbrauch']);
   }
-  const ab = V.__ab;
-  if (ab && ab.status === 'fertig' && ab.kurve && (ab.kurve.richtung !== 0 || ab.raeume.some(r => r.stufe > 0)))
-    h.push(['info', 'Hydraulischer Abgleich: Empfehlung', ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : ab.raeume.filter(r => r.stufe > 0).length + ' Räume drosseln']);
-  if (k.takt !== null && k.takt < 1) h.push(['warn', 'Kompressor taktet häufig', 'mittlere Laufzeit ' + num(k.takt * 60, 0) + ' min je Start']);
-  const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute');
-  const abt = val('B_AbtauHeute');
-  if (abt !== undefined && abt > 24) h.push(['info', 'Viele Abtauvorgänge heute', abt + (val('B_AbtauDauer') > 0 ? ' · zuletzt ' + fmt('B_AbtauDauer') : '') + ' · feuchte Luft um 0 °C ist normal']);
-  if (sh !== undefined && sh > 12) h.push(['info', 'Viele Kompressorstarts heute', sh + (shw ? ' · davon ' + shw + ' Warmwasser' : '')]);
-  if (!ruhe && heizstabAn()) h.push(['warn', 'Elektro-Heizstab in Betrieb', fmt('B_Zusatzheizerstatus')]);
-  if (!ruhe && on('B_HeizenAktiv') && on('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
-  if (wt !== undefined && ws !== undefined && wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden')) h.push(['info', 'Warmwasser unter Starttemperatur, lädt aber nicht', num(wt, 1) + ' °C · Start ' + wm.name + ' ' + num(ws, 0) + ' °C']);
-  if (k.copH !== null && k.copH < 2.5) h.push(['info', 'Arbeitszahl Heizen niedrig', num(k.copH, 2)]);
-  if (on('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv', '']);
+  // Takten: Starts heute ohne Warmwasser (Warmwasser-Ladungen sind normale Starts); ohne Tageszaehler der Mittelwert seit Inbetriebnahme
+  const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute') || 0;
+  if (sh !== undefined) {
+    if (sh - shw > 12) h.push(['info', 'Viele Kompressorstarts heute', (sh - shw) + ' zum Heizen' + (shw ? ' · ' + shw + ' Warmwasser' : '') + (k.takt !== null ? ' · Ø ' + num(k.takt * 60, 0) + ' min je Start seit Inbetriebnahme' : '')]);
+  } else if (k.takt !== null && k.takt < 1) h.push(['info', 'Kompressor taktet häufig', 'Ø ' + num(k.takt * 60, 0) + ' min je Start seit Inbetriebnahme']);
+  // Abtauen: bei feuchter Luft um 0 °C sind 20–30 am Tag normal, sonst deutlich weniger
+  const abt = val('B_AbtauHeute'), feucht = aussen !== undefined && aussen > -7 && aussen < 5;
+  if (abt !== undefined && abt > (feucht ? 36 : 24)) h.push(['info', 'Viele Abtauvorgänge heute', abt + (val('B_AbtauDauer') > 0 ? ' · zuletzt ' + fmt('B_AbtauDauer') : '') + ' · Verdampfer auf Eis oder Schmutz prüfen']);
+  const q0 = pc0Fluss(), q1 = val('B_Durchfluss1');
+  if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && q0 > 0 && q1 > 0) {
+    const w = num(q0, 0) + ' / ' + num(q1, 0) + ' l/h' + (pc0Gemessen() ? '' : ' (PC0 berechnet)');
+    if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', w + ' · WP schaltet früher ab']);
+    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', w + ' · Spreizungs-Assistent unter Wärmepumpe']);
+  }
+  if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
+  // Warmwasser: nicht, solange der Kompressor laeuft (Wechselbetrieb heizt erst fertig) oder Warmwasser abgeschaltet ist
+  const wwAus = (has('B_WWKAktiviert') && !on('B_WWKAktiviert')) || on('T_HK1Urlaubsmodus') || on('T_Abwesend');
+  if (!ruhe && !wwAus && !on('B_KompressorAktiv') && wt !== undefined && ws !== undefined && wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden'))
+    h.push(['info', 'Warmwasser unter Starttemperatur, lädt aber nicht', num(wt, 1) + ' °C · Start ' + wm.name + ' ' + num(ws, 0) + ' °C']);
+  if (k.copH !== null && k.copH < 2.5) h.push(['info', 'Arbeitszahl Heizen niedrig', num(k.copH, 2) + ' seit Inbetriebnahme']);
   if (on('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv', '']);
   if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft', fmt('T_Estrichtrocknung')]);
   return h;
@@ -1113,7 +1122,7 @@ const DETAIL = {
     const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
       : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
     return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Systemdruck 1–2,5 bar · mittlere Taktlänge unter 1 h · Durchfluss PC0 und PC1 stark verschieden · Starts heute über 12 · Heizstab · Spreizung 2–10 K beim Heizen (nicht beim Abtauen und 10 min danach) · Warmwasser unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Notbetrieb, Abwesenheit, Urlaub, Estrichtrocknung</div></div>`);
+      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Notbetrieb · Systemdruck 1–2,5 bar · Heizstab · mehr als 12 Kompressorstarts zum Heizen am Tag · Abtauvorgänge über 24 am Tag (bei −7 bis 5 °C über 36) · beim Heizen ab 10 min Laufzeit: Durchfluss PC0 und PC1 stark verschieden, Spreizung unter 2 K oder über Soll + 3 K · Warmwasser 3 K unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Urlaub, Estrichtrocknung · nicht beim Abtauen und 10 min danach</div></div>`);
   },
   sp() {
     const sp = V.__sp || {};

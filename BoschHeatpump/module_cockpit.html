@@ -316,7 +316,7 @@ function build() {
       kv('Modus', 'T_WWKBetriebsart'), kv('Ladung', 'B_WWKLaden'), kv('Temperatur ok', 'B_WWKTempOK'), kv('Zirkulation', 'T_WWKZirkModus'), kv('Desinfektion', 'T_WWKDesinfektionstag')
     ]),
     infoCard(IC.fan, 'Wärmepumpe', 'B_Kompressorleistung', '<b data-v="B_Kompressordrehzahl"></b>', [
-      kv('Aktivität', 'B_KompressorAktivitaet'), kv('Durchfluss PC0', 'B_DurchflussPC0Berechnet'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
+      kv('Aktivität', 'B_KompressorAktivitaet'), kx('Durchfluss PC0', 'pc0'), kv('Systemdruck', 'B_Systemdruck'), kv('Silentmodus', 'B_Silentmodus'), kv('Zusatzheizer', 'B_Zusatzheizerstatus')
     ]),
     infoCard(IC.chart, 'Effizienz', 'B_COP', 'gesamt', [
       kx('Arbeitszahl Heizen', 'copH'), kx('Arbeitszahl Warmwasser', 'copW'), kv('Wärme gesamt', 'B_GesamtEnergie'), kv('Strom gesamt', 'B_GesamtVerbrauch'), kx('Mittlere Taktlänge', 'sph')
@@ -440,7 +440,7 @@ function derived() {
   $('#unit').classList.toggle('spin', comp);
   $('#led').style.fill = comp ? 'var(--ok)' : '';
   $('#unitLbl').textContent = comp ? `${fmt('B_Kompressorleistung')} · ${fmt('B_Kompressordrehzahl')}` : 'Standby';
-  $('#auxTag').textContent = isOn('B_Zusatzheizer') || isOn('B_Zusatzheizerstatus') ? 'HEIZSTAB AKTIV' : '';
+  $('#auxTag').textContent = heizstabAn() ? 'HEIZSTAB AKTIV' : '';
   $('#fSup').classList.toggle('on', on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
   $('#fWW').classList.toggle('on', on('B_WarmwasserAktiv'));
   $('#wwPipe').classList.toggle('hot', on('B_WarmwasserAktiv'));
@@ -465,24 +465,45 @@ function derived() {
   const lz = (val('B_BetriebszeitKompHeizen') || 0) + (val('B_BetriebszeitKompWWK') || 0) + (val('B_BetriebszeitKompKuehlen') || 0);
   const sph = val('B_KompressorStarts') > 0 && lz > 0 ? lz / val('B_KompressorStarts') : null;
   setX('sph', sph === null ? '–' : num(sph, 1) + ' h');
+  // PC0: gemessen (pc0flow), sonst aus Waermeleistung und Spreizung berechnet
+  const pc0 = pc0Fluss();
+  setX('pc0', pc0 > 0 ? num(pc0, 0) + ' l/h' + (pc0Gemessen() ? '' : ' ber.') : '–');
 
   hints({spread, copH, sph, pr, wt});
 }
 
+// Heizstab: Der Status hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
+function heizstabAn() { return !!val('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(val('B_Zusatzheizerstatus')).toLowerCase())); }
+const pc0Gemessen = () => val('B_DurchflussPC0') > 0 && (!has('B_Heizungspumpe') || !!val('B_Heizungspumpe'));
+const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_DurchflussPC0Berechnet');
+// Starttemperatur des gewaehlten Warmwasser-Modus (wie in der Kachel)
+function wwStart() {
+  const t = String(val('T_WWKModustyp') ?? '').toLowerCase(), b = val('T_WWKBetriebsart');
+  const k = /eco\s*\+|ecoplus/.test(t) ? 'ecoplus' : /eco/.test(t) ? 'eco' : /komfort|comfort/.test(t) ? 'komfort' : b === 1 ? 'ecoplus' : b === 2 ? 'eco' : b === 3 ? 'komfort' : null;
+  return k ? val({komfort: 'B_WWKGewaehltTemp', eco: 'B_WWKUntereTemp', ecoplus: 'B_WWKECOPlusTemp'}[k]) : undefined;
+}
+// Dieselben Pruefungen wie in der Kachel; Abwesend steht schon als Schalter da und wird nicht wiederholt
 function hints(k) {
-  const h = [];
-  if (val('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv']);
+  const h = [], on = id => !!val(id), aussen = val('B_Aussentemperatur');
+  const ruhe = /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || on('B_ManuelleEnteisung') || (V.__ruheBis || 0) * 1000 > Date.now();
+  const stabil = on('B_KompressorAktiv') && V.__kompSeit > 0 && Date.now() - V.__kompSeit * 1000 >= 600000 && !ruhe;
+  const heizen = on('B_HeizenAktiv') && !on('B_WarmwasserAktiv');
+  if (on('B_Notbetrieb')) h.push(['bad', 'Notbetrieb aktiv']);
   if (k.pr !== undefined && k.pr < 1) h.push(['warn', `Systemdruck niedrig <em>· ${fmt('B_Systemdruck')}</em>`]);
   if (k.pr !== undefined && k.pr > 2.5) h.push(['warn', `Systemdruck hoch <em>· ${fmt('B_Systemdruck')}</em>`]);
-  if (k.sph !== null && k.sph < 1) h.push(['warn', `Kompressor taktet häufig <em>· ${num(k.sph * 60, 0)} min je Start</em>`]);
-  const ruhe = /abtau|defrost|enteis/.test(String(val('B_KompressorAktivitaet') ?? '').toLowerCase()) || (V.__ruheBis || 0) * 1000 > Date.now();
-  if (!ruhe && (val('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(val('B_Zusatzheizerstatus')).toLowerCase())))) h.push(['warn', 'Elektro-Heizstab in Betrieb']);
-  if (!ruhe && val('B_HeizenAktiv') && val('B_KompressorAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
-  const ws = val('B_WWKGewaehltTemp');
-  if (k.wt !== undefined && ws !== undefined && k.wt < ws - 5 && !val('B_WarmwasserAktiv')) h.push(['info', `Warmwasser ${num(ws - k.wt, 1)} K unter Soll`]);
+  if (!ruhe && heizstabAn()) h.push(on('B_WarmwasserAktiv') || on('B_WWKLaden') ? ['info', 'Heizstab bei Warmwasserladung'] : ['warn', 'Elektro-Heizstab in Betrieb']);
+  const sh = val('B_KompressorStartsHeute'), shw = val('B_KompressorStartsWWHeute') || 0;
+  if (sh !== undefined) { if (sh - shw > 12) h.push(['info', `Viele Kompressorstarts heute <em>· ${sh - shw} zum Heizen</em>`]); }
+  else if (k.sph !== null && k.sph < 1) h.push(['info', `Kompressor taktet häufig <em>· Ø ${num(k.sph * 60, 0)} min je Start</em>`]);
+  const abt = val('B_AbtauHeute');
+  if (abt !== undefined && abt > (aussen !== undefined && aussen > -7 && aussen < 5 ? 36 : 24)) h.push(['info', `Viele Abtauvorgänge heute <em>· ${abt}</em>`]);
+  const q0 = pc0Fluss(), q1 = val('B_Durchfluss1');
+  if (stabil && heizen && q0 > 0 && q1 > 0 && (q0 > q1 * 1.4 || q0 < q1 * 0.6)) h.push(['info', `Durchfluss WP-Kreis / Heizkreis <em>· ${num(q0, 0)} / ${num(q1, 0)} l/h</em>`]);
+  if (stabil && heizen && k.spread !== null && (k.spread < 2 || k.spread > (val('B_TempDiffHeizen') || 7.5) + 3)) h.push(['info', `Spreizung ungewöhnlich <em>· ${num(k.spread, 1)} K</em>`]);
+  const ws = wwStart(), wwAus = (has('B_WWKAktiviert') && !on('B_WWKAktiviert')) || on('T_HK1Urlaubsmodus') || on('T_Abwesend');
+  if (!ruhe && !wwAus && !on('B_KompressorAktiv') && k.wt !== undefined && ws !== undefined && k.wt < ws - 3 && !on('B_WarmwasserAktiv') && !on('B_WWKLaden')) h.push(['info', `Warmwasser unter Starttemperatur <em>· ${num(k.wt, 1)} / ${num(ws, 0)} °C</em>`]);
   if (k.copH !== null && k.copH < 2.5) h.push(['info', `Arbeitszahl Heizen niedrig <em>· ${num(k.copH, 2)}</em>`]);
-  if (val('T_Abwesend')) h.push(['info', 'Abwesenheitsmodus aktiv']);
-  if (val('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv']);
+  if (on('T_HK1Urlaubsmodus')) h.push(['info', 'Urlaubsmodus aktiv']);
   if (isOn('T_Estrichtrocknung')) h.push(['info', 'Estrichtrocknung läuft']);
   if (!h.length) h.push(['ok', 'Alles in Ordnung <em>· keine Auffälligkeiten</em>']);
   $('#hints').innerHTML = '<div class="cap" style="margin-bottom:2px">Hinweise</div>' + h.slice(0, 4).map(([c, t]) => `<div class="hint ${c}"><i></i><span>${t}</span></div>`).join('');

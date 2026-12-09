@@ -545,7 +545,7 @@ class BoschHeatpump extends IPSModuleStrict
             'anim'     => $this->ReadPropertyBoolean('Animations'),
             'meta'     => $meta,
             'profiles' => $profiles,
-            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung(), '__ruheBis' => (int) $this->GetBuffer('AbtauBis')],
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()] + $this->LaufWerte(),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $file = match ($this->ReadPropertyInteger('TileDesign')) {
@@ -859,7 +859,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $values = $this->CollectValues(array_unique($idents));
         if (!empty($values)) {
-            $values['__ruheBis'] = (int) $this->GetBuffer('AbtauBis');
+            $values += $this->LaufWerte();
             $this->UpdateVisualizationValue(json_encode($values, JSON_UNESCAPED_UNICODE));
         }
     }
@@ -1027,10 +1027,16 @@ class BoschHeatpump extends IPSModuleStrict
         return ['B_DurchflussPC0Berechnet'];
     }
 
-    /**
-     * Kompressor laeuft seit mindestens 10 Minuten: erst dann sind Leistung, Spreizung und COP aussagekraeftig
-     * (Anlaufphase: Verdichter, Waermetauscher und Wasser noch nicht im Gleichgewicht).
-     */
+    /** Fuer die Kachel: Ende der Ruhezeit nach dem Abtauen und Startzeit des laufenden Kompressors (0 = steht) */
+    private function LaufWerte(): array
+    {
+        $seit = 0;
+        if ($this->Hat('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv')) {
+            $seit = (int) IPS_GetVariable($this->GetIDForIdent('B_KompressorAktiv'))['VariableChanged'];
+        }
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit];
+    }
+
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
     private function AbtauRuhe(): bool
     {
@@ -1094,6 +1100,10 @@ class BoschHeatpump extends IPSModuleStrict
         return $changed;
     }
 
+    /**
+     * Kompressor laeuft seit mindestens 10 Minuten: erst dann sind Leistung, Spreizung und COP aussagekraeftig
+     * (Anlaufphase: Verdichter, Waermetauscher und Wasser noch nicht im Gleichgewicht).
+     */
     private function Eingeschwungen(): bool
     {
         if (!$this->Hat('B_KompressorAktiv') || !$this->GetValue('B_KompressorAktiv') || $this->AbtauRuhe()) {
