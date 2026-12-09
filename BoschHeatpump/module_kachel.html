@@ -483,6 +483,11 @@ function hinweise() {
 }
 
 /* ---- Bausteine ---- */
+// COP jetzt steht nur einmal (Ansicht Effizienz), aus derselben Quelle wie in der Übersicht: externe Zähler, wenn die Bilanz sie nutzt
+function copJetztZeile() {
+  const ext = V.__sp && V.__sp.quelle === 'extern' && has('X_COPJetztExtern') && val('X_COPJetztExtern') > 0;
+  return zeileLauf(ext ? 'X_COPJetztExtern' : 'B_COPAktuell', {name: 'COP jetzt', meta: 'Momentanwert, ungenau: Wärmeleistung nur in ganzen kW · Wärmeleistung ÷ ' + (ext ? 'gemessene Leistung' : 'Stromaufnahme Außengerät') + ', ab 10 min Laufzeit'});
+}
 const glowStyle = (rgb, a) => rgb ? `--glow:${rgb};--ga:${a}` : '';
 function karte(id, name, metaGross, meta, glow, icons = '', aktiv = false) {
   return `<button class="rcard ${aktiv ? 'on' : ''}" data-geh="${id}" style="${glowStyle(glow, aktiv ? .55 : 0)}">
@@ -916,7 +921,7 @@ function szAssistent() {
   const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.netto <= 0 ? 'ok' : 'info'}"><b>Wirkung (Schätzung)</b><span>${szText(w)}</span><span class="muted">PC1 ${num(d.q1, 0)} l/h</span></div>`; })() : '';
   const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
   return `<div class="sec"><div class="label">Spreizungs-Assistent – jetzt</div>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
-    </div>${szBereich(d)}<div class="sec"><div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, „COP jetzt“ größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
+    </div>${szBereich(d)}<div class="sec"><div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, der „COP letzte Stunde“ unter Effizienz größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
 }
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
 const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});
@@ -1085,7 +1090,7 @@ const DETAIL = {
       szAssistent() +
       chipsFuer('B_Silentmodus', 'Silentmodus') +
       sec('Kompressor', zeile('B_KompressorAktiv', {name: 'Kompressor', lc: GLOW.ok}) + zeile('B_KompressorAktivitaet', {name: 'Aktivität'}) + zeile('B_Kompressorleistung', {name: 'Wärmeleistung'}) +
-        zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeileLauf('B_COPAktuell', {name: 'COP jetzt'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
+        zeile('B_AktKompressorleistung', {name: 'Stromaufnahme'}) + zeile('B_Kompressordrehzahl', {name: 'Drehzahl'}) +
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}) +
         zeile('B_AbtauHeute', {name: 'Abtauvorgänge heute'}) + zeile('B_AbtauGestern', {name: 'Abtauvorgänge gestern'}) + zeile('B_AbtauDauer', {name: 'Dauer letzter Abtauvorgang'}) +
         zeile('B_AbtauGesamt', {name: 'Abtauvorgänge gezählt', meta: 'seit das Modul zählt (Build 42)'}), true) +
@@ -1103,11 +1108,11 @@ const DETAIL = {
       <div class="bar-h"><span>Wärme</span><span>${num(w, 0)} kWh</span></div><div class="track"><i style="width:${w / max * 100}%"></i></div>
       <div class="bar-h" style="margin-top:6px"><span>Strom</span><span>${num(s, 0)} kWh</span></div><div class="track"><i class="strom" style="width:${s / max * 100}%"></i></div></div>`).join('');
     const ext = has('X_StromInnen') ? sec('Externe Stromzähler', zeile('X_LeistungInnen', {name: 'Leistung Innenmodul'}) + zeile('X_LeistungAussen', {name: 'Leistung Außenmodul'}) +
-        zeileLauf('X_COPJetztExtern', {name: 'COP jetzt', meta: 'Wärmeleistung ÷ gemessene Leistung'}) + zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
+        zeile('X_StromInnen', {name: 'Zähler Innenmodul'}) + zeile('X_StromAussen', {name: 'Zähler Außenmodul'}) +
         zeile('X_COPExtern', {name: 'Arbeitszahl', meta: 'seit Beginn der Zählung, inkl. Pumpen und Regelung'}), true) : '';
     return rahmen('Effizienz', `Arbeitszahl ${has('B_COP') ? num(val('B_COP') || 0, 2) : '–'}${has('X_COPExtern') && val('X_COPExtern') > 0 ? ' · mit Zähler ' + num(val('X_COPExtern'), 2) : ''}`,
       ext + `<div class="sec"><div class="label">Wärme und Strom${has('X_StromInnen') ? ' (Aufteilung laut EMS-ESP)' : ''}</div><div class="bars">${bars}</div></div>` +
-      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPStunde', {name: 'COP letzte Stunde', meta: V.__sp && V.__sp.quelle === 'extern' ? 'Wärmezähler ÷ externe Stromzähler, inkl. Abtauen und Pausen' : 'Wärmezähler ÷ aufsummierte Stromaufnahme Kompressor, inkl. Abtauen und Pausen'}) + zeileLauf('B_COPAktuell', {name: 'COP jetzt', meta: 'Momentanwert, ungenau: Wärmeleistung nur in ganzen kW · Wärmeleistung ÷ Stromaufnahme Außengerät, ab 10 min Laufzeit'}), true) +
+      sec('Gesamt', zeile('B_GesamtEnergie', {name: 'Wärme gesamt'}) + zeile('B_GesamtVerbrauch', {name: 'Strom gesamt'}) + zeile('B_VerbrauchEHeizerGesamt', {name: 'davon Heizstab'}) + zeile('B_COP', {name: 'Arbeitszahl gesamt', meta: 'Wärme ÷ Strom seit Inbetriebnahme, laut EMS-ESP'}) + zeile('B_COPStunde', {name: 'COP letzte Stunde', meta: V.__sp && V.__sp.quelle === 'extern' ? 'Wärmezähler ÷ externe Stromzähler, inkl. Abtauen und Pausen' : 'Wärmezähler ÷ aufsummierte Stromaufnahme Kompressor, inkl. Abtauen und Pausen'}) + copJetztZeile(), true) +
       sec('Laufzeiten', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
         zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}), true));
   },

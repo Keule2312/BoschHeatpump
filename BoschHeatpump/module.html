@@ -281,7 +281,7 @@ function build() {
   $('#ekpis').innerHTML = [
     kpi('Wärme gesamt', 'B_GesamtEnergie', 'erzeugt', IC.flame),
     kpi('Strom gesamt', 'B_GesamtVerbrauch', 'verbraucht', IC.bolt),
-    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}Jahresarbeitszahl</div><div class="big"><span data-num="B_COP"></span></div><div class="meta">Wärme ÷ Strom</div></div>` : ''
+    has('B_COP') ? `<div class="card"><div class="lbl">${IC.gauge}Arbeitszahl gesamt</div><div class="big"><span data-num="B_COP"></span></div><div class="meta">Wärme ÷ Strom seit Inbetriebnahme</div></div>` : ''
   ].join('');
   rows($('#enrows'), ['B_WPGesamtbetriebszeit', 'B_BetriebszeitKompHeizen', 'B_BetriebszeitKompWWK', 'B_KompressorStarts', 'B_HeizbetriebStarts', 'B_WWKStartsWP', 'B_VerbrauchEHeizerGesamt']);
 
