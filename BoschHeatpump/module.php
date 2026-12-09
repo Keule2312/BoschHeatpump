@@ -89,7 +89,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_VerbrauchEHeizerWWK'     => ['WWK Verbrauch E-Heizstab',            VARIABLETYPE_FLOAT,   'BHP.kWh',           false, 'dhw.metereheat|dhw.auxelecheatnrgcons|nrgconsumwweheat',    'EnergieVerbrauch'],
         'B_COP'                     => ['Arbeitszahl gesamt',                        VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_COPAktuell'              => ['COP aktuell',                          VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
-        'B_COPStunde'               => ['COP letzte Stunde',                    VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
+        'B_COPStunde'               => ['Arbeitszahl letzte Stunde',            VARIABLETYPE_FLOAT,   'BHP.COP',           false, '',                    'EnergieVerbrauch'],
         'B_WWKInternTemp'           => ['WWK interne Temperatur',               VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp|wwcurtmp',            'Warmwasser'],
         'B_WWKExternTemp'           => ['WWK externe Temperatur TW1',           VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.curtemp2|wwcurtmp2',           'Warmwasser'],
         'B_WWKSolltemperatur'       => ['WWK Solltemperatur',                   VARIABLETYPE_FLOAT,   '~Temperature',      false, 'dhw.settemp|wwsettmp',            'Warmwasser'],
@@ -1138,7 +1138,7 @@ class BoschHeatpump extends IPSModuleStrict
     }
 
     /**
-     * COP der letzten Stunde aus Zaehlerstaenden statt aus Momentanwerten: EMS-ESP meldet die Waermeleistung (hppower)
+     * Arbeitszahl der letzten Stunde aus Zaehlerstaenden statt aus Momentanwerten: EMS-ESP meldet die Waermeleistung (hppower)
      * nur in ganzen kW, der Momentan-COP schwankt dadurch um bis zu ±25 %. Waerme: Waermezaehler (0,01 kWh).
      * Strom: externe Zaehler (Innen- + Aussenmodul), sonst die ueber die Zeit aufsummierte Stromaufnahme des Kompressors.
      * Abtauen, Anlauf und Pausen sind ehrlich enthalten. 0 = zu wenig Betrieb in der Stunde.
