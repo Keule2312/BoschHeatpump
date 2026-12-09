@@ -1131,8 +1131,9 @@ const DETAIL = {
       `<div class="sec"><div class="label">Solltemperaturen</div><div class="stell-liste">${stellen(ROOM, 'Raum-Soll', 15, 28, .5, 'gilt jetzt', true)}${stellen('T_HK1Komforttemperatur', 'Komfort', 15, 28, .5, 'Automatik, Heizzeit', true)}${stellen('T_HK1EcoTemp', 'Eco', 10, 24, .5, 'Automatik, Absenkung', true)}</div></div>` +
       sec('Messwerte', zeile('B_VorlaufAktuell', {name: 'Vorlauf', meta: 'berechnet ' + esc(fmt('T_HK1BerechneteVorlauf'))}) +
         (has('T_HK1BerechneteVorlauf') ? zeileX('Schaltpunkte Kompressor', `${num(val('T_HK1BerechneteVorlauf') - 2, 0)} / ${num(val('T_HK1BerechneteVorlauf') + 4, 0)} °C`, 'ein unter / aus über · Vorlauf T0 gegen Soll −2 / +4 K') : '') + zeile('B_HydrWeiche', {name: 'Hydraulische Weiche'}), true) +
-      (erweitert ? sec('Einstellungen', zeile('T_HK1MinVorlauf', {name: 'Vorlauf min'}) + zeile('T_HK1MaxVorlauf', {name: 'Vorlauf max'}) +
-        zeile('T_HK1Temperaturanhebung', {name: 'Temperaturanhebung'}) + zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) : '') +
+      // Vorlauf-Grenzen, Anhebung, Fusspunkt usw. gehoeren zur Heizkurve und stehen nur dort
+      `<div class="sec"><div class="chips"><button class="chip" data-geh="hc">Heizkurve und Vorlauf-Grenzen einstellen ›</button></div></div>` +
+      (erweitert ? sec('Kühlen', zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) : '') +
       sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + (erweitert ? zeile('T_Abwesend', {name: 'Abwesend'}) : '') +
         zeile('T_HK1Urlaubsmodus', {name: 'Urlaubsmodus'}) + zeile('T_HK1Sommerbetrieb', {name: 'Sommerbetrieb'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1 (Heizkreis)'}), true));
   },
@@ -1296,7 +1297,7 @@ const DETAIL = {
     }).join('')}</div>` : '';
     return rahmen('Hydraulischer Abgleich', unter,
       `<div class="sec">${fertig ? '' : `<div class="ab-fort"><i style="width:${anteil}%"></i></div>`}</div>` + offen +
-      `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="rows">${zeile('T_HK1Auslegungstemperatur', {name: 'Auslegungstemperatur'})}${zeile('T_HK1Fusspunkt', {name: 'Fußpunkt'})}</div></div>` +
+      `<div class="sec"><div class="label">Heizkurve</div>${kurve}<div class="chips"><button class="chip" data-geh="hc">Heizkurve einstellen ›</button></div></div>` +
       `<div class="sec"><div class="label">Räume ${fertig ? '' : '(vorläufig)'}</div>${ab.heizungSoll != null ? `<div class="muted" style="margin-bottom:6px">Raum-Soll der Heizung jetzt ${num(ab.heizungSoll, 1)} °C · „Soll“ ist der Mittelwert über die Messung</div>` : ''}<table class="ab-tab"><tr><th>Raum</th><th class="z">Ø Ist</th><th class="z soll">Soll</th><th class="z">Abw.</th></tr>${zeilen}</table></div>` +
       `<div class="sec"><div class="label">So gehst du vor</div><ol class="ab-schritte">
         <li>Alle Heizkörperventile ganz öffnen (Voreinstellung auf Maximum).</li>
