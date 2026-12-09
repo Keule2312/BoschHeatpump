@@ -474,7 +474,8 @@ function derived() {
 
 // Heizstab: Der Status hat bei Bosch dieselbe Liste wie die Kompressoraktivitaet ("Abtauen" ist kein Heizstab-Betrieb)
 function heizstabAn() { return !!val('B_Zusatzheizer') || (isOn('B_Zusatzheizerstatus') && !/abtau|defrost/.test(String(val('B_Zusatzheizerstatus')).toLowerCase())); }
-const pc0Gemessen = () => val('B_DurchflussPC0') > 0 && (!has('B_Heizungspumpe') || !!val('B_Heizungspumpe'));
+// gemessen nur, wenn pc0flow in den letzten 15 min kam (sonst bleibt der alte Wert stehen)
+const pc0Gemessen = () => val('B_DurchflussPC0') > 0 && V.__pc0Zeit > 0 && Date.now() - V.__pc0Zeit * 1000 < 900000 && (!has('B_Heizungspumpe') || !!val('B_Heizungspumpe'));
 const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_DurchflussPC0Berechnet');
 // Starttemperatur des gewaehlten Warmwasser-Modus (wie in der Kachel)
 function wwStart() {

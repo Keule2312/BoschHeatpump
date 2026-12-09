@@ -1000,8 +1000,8 @@ class BoschHeatpump extends IPSModuleStrict
     }
 
     /**
-     * PC0 (Waermepumpenkreis bis zum Speicher) hat keinen eigenen Durchflusswert.
-     * Naeherung aus abgegebener Kompressorleistung und Spreizung TC3-TC0:
+     * PC0 (Waermepumpenkreis bis zum Speicher): EMS-ESP liefert pc0flow nicht bei jeder Anlage bzw. erst ab rund 50 % Pumpenleistung.
+     * Ersatzweise Naeherung aus abgegebener Kompressorleistung und Spreizung TC3-TC0:
      * l/h = W / (1,154 Wh/(l*K) * K) – Wasser bei ca. 35 °C (rho 994 kg/m³, c 4,178 kJ/(kg K)); 1,163 gilt fuer 1 kg, nicht 1 Liter.
      * Mit Frostschutz (Glykol) waere der Wert ca. 10 % zu niedrig. Nur im eingeschwungenen Betrieb sinnvoll, sonst 0.
      */
@@ -1027,14 +1027,18 @@ class BoschHeatpump extends IPSModuleStrict
         return ['B_DurchflussPC0Berechnet'];
     }
 
-    /** Fuer die Kachel: Ende der Ruhezeit nach dem Abtauen und Startzeit des laufenden Kompressors (0 = steht) */
+    /**
+     * Fuer die Kachel: Ende der Ruhezeit nach dem Abtauen, Startzeit des laufenden Kompressors (0 = steht) und
+     * letzte Aktualisierung des gemessenen PC0-Durchflusses (die Variable behaelt ihren Wert, wenn EMS-ESP pc0flow nicht mehr sendet).
+     */
     private function LaufWerte(): array
     {
         $seit = 0;
         if ($this->Hat('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv')) {
             $seit = (int) IPS_GetVariable($this->GetIDForIdent('B_KompressorAktiv'))['VariableChanged'];
         }
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit];
+        $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0];
     }
 
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
