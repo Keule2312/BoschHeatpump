@@ -423,7 +423,7 @@ class BoschHeatpump extends IPSModuleStrict
             $position++;
             $this->MaintainVariable($ident, $this->Translate($name), $type, $profile, $position, str_starts_with($ident, 'X_') ? $extern : $preise);
         }
-        $this->SetTimerInterval('BilanzTimer', self::BILANZ_TAKT * 1000);
+        $this->BilanzTimerSetzen();
 
         // Empfangsfilter: Symcon kann "/" im JSON als "\/" escapen, daher optionaler Backslash
         // EMS-ESP sendet auf <base>/boiler_data, <base>/thermostat_data (verschachtelt)
@@ -1433,7 +1433,9 @@ class BoschHeatpump extends IPSModuleStrict
         $this->SpreizungSammeln();
         $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
         $jetzt = $this->Zaehlerstaende();
-        $heute = date('Y-m-d');
+        // Die Viertelstunde, die gerade zu Ende ging, gehoert zum Tag ihres Beginns (Lauf um 00:00:20 -> Vortag)
+        $heute = date('Y-m-d', time() - 60);
+        $this->BilanzTimerSetzen();
 
         // Heizkurve geaendert (Thermostat, Kachel, Skript)? -> im Verlauf vermerken
         // Nur die Kurve selbst zaehlt: Raum-Soll und Betriebsart (Auto/Manuell) sind Komfort, keine Optimierung –
@@ -1460,6 +1462,9 @@ class BoschHeatpump extends IPSModuleStrict
 
         $letzt = $b['letzt'] ?? null;
         $b['letzt'] = $jetzt;
+        // Preis zu Beginn der naechsten Viertelstunde merken: Bei Tarifen mit Zeitfenstern gilt fuer die ganze
+        // Viertelstunde der Preis ihres Beginns, nicht der nach einem Fensterwechsel an ihrem Ende
+        $b['letzt']['pe'] = $this->PreisStrom();
         $poL = $this->PreisOelJeLiter();
         $tage = json_decode($this->ReadAttributeString('Tage'), true) ?: [];
         $tag = $tage[$heute] ?? ['wh' => 0.0, 'eh' => 0.0, 'w' => 0.0, 'e' => 0.0, 'kwp' => 0.0, 'koel' => 0.0, 'ta' => 0.0, 'tn' => 0];
@@ -1524,8 +1529,12 @@ class BoschHeatpump extends IPSModuleStrict
                 $faktor = $jetzt['extern'] && $dElInt > 0 ? $dEl / $dElInt : 1.0;
                 $dElVergleich = max(0.0, $dEl - $d('elCool') * $faktor);
                 // Heizstrom (fuer die Wirkung der Optimierungen): interner Anteil Heizen, auf den gemessenen Strom hochgerechnet
-                $dElH = $dElInt > 0 ? $dEl * min(1.0, $d('elIntH') / $dElInt) : ($dHeat > 0 ? $dEl * $dHeatH / $dHeat : 0.0);
-                $pe = $this->PreisStrom();
+                // Ohne Heiz-Stromzaehler ueber den Waermeanteil. Fuer die Auswertung zaehlen zusaetzlich die Tagessummen
+                // (hE/hI/hH): Zaehler mit 1 kWh Aufloesung springen nur in manchen Viertelstunden – das Verhaeltnis je
+                // Viertelstunde waere dann 0 oder 1, erst ueber den Tag gemittelt stimmt es.
+                $hatH = ($jetzt['elIntH'] ?? null) !== null && ($letzt['elIntH'] ?? null) !== null;
+                $dElH = $hatH && $dElInt > 0 ? $dEl * min(1.0, max(0.0, $d('elIntH')) / $dElInt) : ($dHeat > 0 ? $dEl * $dHeatH / $dHeat : 0.0);
+                $pe = $this->PreisStrom() === null ? null : ($letzt['pe'] ?? $this->PreisStrom());
                 $po = $this->PreisOelJeKWh();
                 $kWP = $pe !== null ? $dElVergleich * $pe : 0.0;
                 // zurueckhaltend: Waerme um den Sicherheitsabschlag kleiner ansetzen
@@ -1543,6 +1552,12 @@ class BoschHeatpump extends IPSModuleStrict
                 $tag['wh'] += $dHeatH;
                 $tag['e'] += $dElVergleich;
                 $tag['eh'] += $dElH;
+                if ($hatH) {
+                    $tag['hE'] = ($tag['hE'] ?? 0.0) + $dEl;
+                    $tag['hI'] = ($tag['hI'] ?? 0.0) + $dElInt;
+                    $tag['hH'] = ($tag['hH'] ?? 0.0) + max(0.0, $d('elIntH'));
+                    $tag['hn'] = ($tag['hn'] ?? 0) + 1;
+                }
                 if ($pe !== null && $po !== null && !$preisWarnung) {
                     $tag['kwp'] += $kWP;
                     $tag['koel'] += $kOel;
@@ -1746,7 +1761,9 @@ class BoschHeatpump extends IPSModuleStrict
         $heizen = $v('B_HeizenEnergie');
         $ww = $v('B_WWKEnergie');
         $elInt = $v('B_GesamtVerbrauch');
-        $elIntH = ($v('B_VerbrauchKompHeizen') ?? 0) + ($v('B_VerbrauchEHeizer') ?? 0);
+        // null, wenn die Waermepumpe keinen Heiz-Stromzaehler meldet (dann wird ueber den Waermeanteil aufgeteilt)
+        $elIntH = $v('B_VerbrauchKompHeizen') === null && $v('B_VerbrauchEHeizer') === null ? null
+            : ($v('B_VerbrauchKompHeizen') ?? 0) + ($v('B_VerbrauchEHeizer') ?? 0);
         $extern = $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0;
         $ext = $extern ? $this->ExternSummen() : null;
         return [
@@ -1810,6 +1827,38 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $this->SendDebug('Bilanz', 'Kostenrechnung neu begonnen', 0);
         $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Bilanz im Takt der Uhr (:00, :15, :30, :45 plus 20 s): Zeitfenster von Stromtarifen wechseln zur vollen
+     * Viertelstunde, so liegt nie ein Preiswechsel mitten in einer bewerteten Viertelstunde.
+     */
+    private function BilanzTimerSetzen(): void
+    {
+        $bis = self::BILANZ_TAKT - (time() % self::BILANZ_TAKT) + 20;
+        $this->SetTimerInterval('BilanzTimer', $bis * 1000);
+    }
+
+    /**
+     * Mittlerer Strompreis der letzten 365 Tage, gewichtet mit dem Verbrauch (Kosten ÷ Strom aus der Bilanz).
+     * Bei Tarifen mit Zeitfenstern oder dynamischen Preisen ist das der Preis, den die Waermepumpe tatsaechlich zahlt.
+     * null, solange weniger als 7 Tage mit Kosten vorliegen.
+     */
+    private function PreisStromMittel(array $tage): ?array
+    {
+        $ab = date('Y-m-d', strtotime('-365 days'));
+        $kosten = 0.0;
+        $strom = 0.0;
+        $n = 0;
+        foreach ($tage as $datum => $t) {
+            $e = $t['ev'] ?? $t['e'] ?? 0.0;
+            if ($datum >= $ab && ($t['kwp'] ?? 0) > 0 && $e > 0) {
+                $kosten += $t['kwp'];
+                $strom += $e;
+                $n++;
+            }
+        }
+        return $n >= 7 && $strom > 0 ? ['preis' => $kosten / $strom, 'tage' => $n] : null;
     }
 
     /** Strompreis in €/kWh aus der gewaehlten Variable */
@@ -1920,6 +1969,8 @@ class BoschHeatpump extends IPSModuleStrict
      */
     private function Optimierung(array $tage): array
     {
+        // Tage ohne eigene Kosten (z. B. aus dem Archiv): mittlerer Preis statt des Preises im gerade gueltigen Zeitfenster
+        $preisErsatz = ($this->PreisStromMittel($tage)['preis'] ?? null) ?? ($this->PreisStrom() ?? 0.0);
         $log = json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [];
         $grenze = $this->Hat('T_HK1Sommertemperatur') ? (float) $this->GetValue('T_HK1Sommertemperatur') : 15.0;
         $heute = date('Y-m-d');
@@ -1927,11 +1978,13 @@ class BoschHeatpump extends IPSModuleStrict
         foreach ($tage as $datum => $t) {
             $mittel = $t['tn'] > 0 ? $t['ta'] / $t['tn'] : null;
             $kd = $mittel !== null && $mittel < $grenze ? 20 - $mittel : 0.0;
+            // Heizstrom: aus den Tagessummen der Zaehler, wenn sie (fast) den ganzen Tag mitgeschrieben wurden
+            $eh = isset($t['hE']) && ($t['hn'] ?? 0) >= 80 && $t['hI'] > 0 ? $t['hE'] * min(1.0, $t['hH'] / $t['hI']) : $t['eh'];
             // nur vollstaendige Heiztage mit nennenswertem Bedarf
-            if ($datum === $heute || $t['tn'] < 80 || $kd < 3 || $t['eh'] <= 0) {
+            if ($datum === $heute || $t['tn'] < 80 || $kd < 3 || $eh <= 0) {
                 continue;
             }
-            $tageListe[$datum] = ['kd' => $kd, 'eh' => $t['eh'], 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null,
+            $tageListe[$datum] = ['kd' => $kd, 'eh' => $eh, 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null,
                 'rs' => ($t['rn'] ?? 0) > 0 ? $t['rs'] / $t['rn'] : null];
         }
         $log = $this->OptimierungsLog($log);
@@ -1987,20 +2040,22 @@ class BoschHeatpump extends IPSModuleStrict
                 $sxy += ($x - $mx) * ($ys[$i] - $my);
             }
             // zu wenig Wetterspreizung in der Basis -> Steigung nicht bestimmbar, auf Quotient (durch Null) ausweichen
-            $b = $sxx > 1e-6 ? $sxy / $sxx : ($mx > 0 ? $my / $mx : 0.0);
-            $a = $sxx > 1e-6 ? $my - $b * $mx : 0.0;
+            $zweiParameter = $sxx > 1e-6;
+            $b = $zweiParameter ? $sxy / $sxx : ($mx > 0 ? $my / $mx : 0.0);
+            $a = $zweiParameter ? $my - $b * $mx : 0.0;
             $sse = 0.0;
             $sst = 0.0;
             foreach ($xs as $i => $x) {
                 $sse += ($ys[$i] - ($a + $b * $x)) ** 2;
                 $sst += ($ys[$i] - $my) ** 2;
             }
-            $rmse = sqrt($sse / max(1, $m - 2));
+            // Standardfehler mit den Freiheitsgraden des Modells (2 Parameter, beim Quotienten 1)
+            $rmse = sqrt($sse / max(1, $m - ($zweiParameter ? 2 : 1)));
             $res['modell'] = ['a' => $a, 'b' => $b, 'r2' => $sst > 0 ? 1 - $sse / $sst : null, 'cvrmse' => $my > 0 ? $rmse / $my * 100 : null,
                 'kdMin' => min($xs), 'kdMax' => max($xs)];
             $kwh = 0.0;
-            $euro = 0.0;
             $erwartet = 0.0;
+            $preisGewicht = 0.0;
             $ausserhalb = 0;
             $draussen = [];
             $rsVor = array_filter(array_column($vorher, 'rs'), static fn ($v) => $v !== null);
@@ -2017,10 +2072,13 @@ class BoschHeatpump extends IPSModuleStrict
                 $erwartet += $vorhersage;
                 $s = $vorhersage - $t['eh'];
                 $kwh += $s;
-                $euro += $s * ($t['preis'] ?? ($this->PreisStrom() ?? 0));
+                // Strompreis mit dem erwarteten Verbrauch gewichtet: Ein Mittel ueber die Einsparung je Tag kippt,
+                // wenn sich Mehr- und Minderverbrauch fast aufheben (Division durch fast 0)
+                $preisGewicht += $vorhersage * ($t['preis'] ?? $preisErsatz);
             }
             $n = count($nachher) - $ausserhalb;
             $res['ausserhalb'] = $ausserhalb;
+            $res['imBereich'] = $n;
             // Tage ausserhalb des Wetterbereichs: mit der gemessenen Einsparquote auf ihren Verbrauch hochrechnen (gekennzeichnet)
             $quote = $erwartet > 0 ? $kwh / $erwartet : 0.0;
             $res['kwhHoch'] = 0.0;
@@ -2029,14 +2087,14 @@ class BoschHeatpump extends IPSModuleStrict
                 foreach ($draussen as $t) {
                     $s = $t['eh'] * $quote / (1 - $quote);
                     $res['kwhHoch'] += $s;
-                    $res['euroHoch'] += $s * ($t['preis'] ?? ($this->PreisStrom() ?? 0));
+                    $res['euroHoch'] += $s * ($t['preis'] ?? $preisErsatz);
                 }
             }
             $res['erwartet'] = $erwartet;
             $res['gemessenIn'] = $erwartet - $kwh;
             $res['kwh'] = $kwh;          // im gelernten Wetterbereich (ohne Hochrechnung)
-            $res['euroMittel'] = $euro;
-            $res['preisMittel'] = $kwh != 0.0 ? $euro / $kwh : ($this->PreisStrom() ?? 0);
+            $res['preisMittel'] = $erwartet > 0 ? $preisGewicht / $erwartet : $preisErsatz;
+            $res['euroMittel'] = $kwh * $res['preisMittel'];
             $res['prozent'] = -$quote * 100;
             // Unsicherheit der Summe (68 % / 1 Sigma, wie Guideline 14): Streuung der Tageswerte um das Modell
             $res['unsicherheit'] = $rmse * sqrt($n * (1 + $n / max(1, $m)));
@@ -2056,7 +2114,28 @@ class BoschHeatpump extends IPSModuleStrict
             $von = date('Y-m-d', $l['t']);
             $bis = isset($log[$i + 1]) ? date('Y-m-d', $log[$i + 1]['t']) : '9999';
             $abschnitt = array_filter($tageListe, static fn ($k) => $k > $von && $k < $bis, ARRAY_FILTER_USE_KEY);
-            $res['schritte'][] = ['t' => $l['t'], 'text' => $l['text'], 'tage' => count($abschnitt), 'spez' => $spez($abschnitt)];
+            $schritt = ['t' => $l['t'], 'text' => $l['text'], 'tage' => count($abschnitt), 'spez' => $spez($abschnitt),
+                'frueh' => $stich === null || $l['t'] < $stich];
+            // wetterbereinigt: gemessener Heizstrom dieses Abschnitts gegen das Vorher-Modell (nur Tage im gelernten Wetterbereich)
+            if (isset($res['modell']) && !$schritt['frueh']) {
+                $md = $res['modell'];
+                $spanne = max(1.0, $md['kdMax'] - $md['kdMin']);
+                $soll = 0.0;
+                $ist = 0.0;
+                $nT = 0;
+                foreach ($abschnitt as $t) {
+                    if ($t['kd'] >= $md['kdMin'] - 0.1 * $spanne && $t['kd'] <= $md['kdMax'] + 0.1 * $spanne) {
+                        $soll += max(0.0, $md['a'] + $md['b'] * $t['kd']);
+                        $ist += $t['eh'];
+                        $nT++;
+                    }
+                }
+                if ($soll > 0 && $nT > 0) {
+                    $schritt['prozent'] = ($ist / $soll - 1) * 100;
+                    $schritt['tageModell'] = $nT;
+                }
+            }
+            $res['schritte'][] = $schritt;
         }
         return $res;
     }
@@ -2078,6 +2157,8 @@ class BoschHeatpump extends IPSModuleStrict
                     continue;   // nur Raum-Soll/Betriebsart anders
                 }
                 $vorige = $kurve;
+                // alter Text mit Raum-Soll als viertem Wert: nur die Kurve zeigen
+                $l['text'] = 'Heizkurve geändert (Auslegung / Fußpunkt / Anhebung: ' . str_replace('.', ',', implode(' / ', array_slice($teile, 0, 3))) . ')';
             }
             $raus[] = $l;
         }
@@ -2095,14 +2176,19 @@ class BoschHeatpump extends IPSModuleStrict
         $res = ['preise' => $pe !== null && $po !== null, 'pe' => $pe, 'po' => $po, 'eta' => $eta, 'heizwert' => $this->ReadPropertyFloat('OilCalorific'),
             'abschlag' => min(50, max(0, $this->ReadPropertyFloat('HeatSafety'))),
             'quelle' => $this->ReadPropertyInteger('PowerSource') === 1 && count($this->Zaehler()) > 0 ? 'extern' : 'intern'];
-        // Schaetzung seit Inbetriebnahme aus den Lebenszeitzaehlern (mit heutigen Preisen)
+        // gemessener Mittelpreis (nach Verbrauch gewichtet) – bei Zeitfenster-Tarifen springt der aktuelle Preis
+        $mittel = $this->PreisStromMittel($tage);
+        $res['peMittel'] = $mittel['preis'] ?? null;
+        $res['peMittelTage'] = $mittel['tage'] ?? 0;
+        $peSchaetz = $mittel['preis'] ?? $pe;
+        // Schaetzung seit Inbetriebnahme aus den Lebenszeitzaehlern (Strom mit dem gemessenen Mittelpreis, Oel mit heutigem Preis)
         $w = ($v('B_HeizenEnergie') ?? 0) + ($v('B_WWKEnergie') ?? 0);
         $s = max(0.0, ($v('B_GesamtVerbrauch') ?? 0) - ($v('B_VerbrauchKompKuehlen') ?? 0));
         if ($res['preise'] && $w > 0 && $s > 0 && !$this->PreisWarnungen()) {
             $poSchaetz = $this->ReadPropertyInteger('OilPurchaseMode') === 1 && isset($b['tank']['preis']) ? $b['tank']['preis'] / max(1, $res['heizwert']) : $po;
             $wv = $w * (1 - $res['abschlag'] / 100);
-            $res['schaetzung'] = ['waerme' => $w, 'waermeV' => $wv, 'strom' => $s, 'oelLiter' => $wv / $eta / max(1, $res['heizwert']), 'kostenOel' => $wv / $eta * $poSchaetz, 'kostenWP' => $s * $pe,
-                'preisOelL' => $poSchaetz * max(1, $res['heizwert']), 'preisStrom' => $pe];
+            $res['schaetzung'] = ['waerme' => $w, 'waermeV' => $wv, 'strom' => $s, 'oelLiter' => $wv / $eta / max(1, $res['heizwert']), 'kostenOel' => $wv / $eta * $poSchaetz, 'kostenWP' => $s * $peSchaetz,
+                'preisOelL' => $poSchaetz * max(1, $res['heizwert']), 'preisStrom' => $peSchaetz, 'preisStromMittel' => $mittel !== null];
             $res['schaetzung']['ersparnis'] = $res['schaetzung']['kostenOel'] - $res['schaetzung']['kostenWP'];
         }
         // gemessen seit Beginn der Bilanz
