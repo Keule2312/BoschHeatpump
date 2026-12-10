@@ -1436,11 +1436,18 @@ class BoschHeatpump extends IPSModuleStrict
         $heute = date('Y-m-d');
 
         // Heizkurve geaendert (Thermostat, Kachel, Skript)? -> im Verlauf vermerken
-        $kurve = $this->AbgleichKurve();
-        if (isset($b['kurve']) && $b['kurve'] !== $kurve && !str_contains($kurve, '-')) {
-            $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (Auslegung / Fußpunkt / Anhebung: ' . str_replace('/', ' / ', $kurve) . ')']);
+        // Nur die Kurve selbst zaehlt: Raum-Soll und Betriebsart (Auto/Manuell) sind Komfort, keine Optimierung –
+        // sie stehen als Raumsoll-Aenderung im Ergebnis, starten die Auswertung aber nicht neu
+        $kurve = $this->KurvenWerte();
+        if ($kurve !== null) {
+            // JSON macht aus 45.0 eine 45 -> als Zahlen vergleichen
+            if (isset($b['kurve3']) && array_map('floatval', (array) $b['kurve3']) !== $kurve) {
+                $this->AbgleichLog(['art' => 'kurve', 'text' => 'Heizkurve geändert (Auslegung / Fußpunkt / Anhebung: '
+                    . implode(' / ', array_map(static fn ($v) => str_replace('.', ',', (string) $v), $kurve)) . ')']);
+            }
+            $b['kurve3'] = $kurve;
         }
-        $b['kurve'] = $kurve;
+        $b['kurve'] = $this->AbgleichKurve();
         // Spreizung TC3/TC0 geaendert? -> ebenfalls im Verlauf (wirkt auf den Stromverbrauch, nicht auf den Raumabgleich)
         if ($this->Hat('B_TempDiffHeizen')) {
             $spreizung = (float) $this->GetValue('B_TempDiffHeizen');
@@ -1890,7 +1897,21 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
         $b['kurve'] = $this->AbgleichKurve();
+        $b['kurve3'] = $this->KurvenWerte() ?? ($b['kurve3'] ?? null);
         $this->WriteAttributeString('Bilanz', json_encode($b));
+    }
+
+    /** Auslegung, Fusspunkt, Anhebung (gerundet) – null, solange einer der Werte fehlt */
+    private function KurvenWerte(): ?array
+    {
+        $werte = [];
+        foreach (['T_HK1Auslegungstemperatur', 'T_HK1Fusspunkt', 'T_HK1Temperaturanhebung'] as $ident) {
+            if (!$this->Hat($ident)) {
+                return null;
+            }
+            $werte[] = round((float) $this->GetValue($ident), 1);
+        }
+        return $werte;
     }
 
     /**
@@ -1913,16 +1934,40 @@ class BoschHeatpump extends IPSModuleStrict
             $tageListe[$datum] = ['kd' => $kd, 'eh' => $t['eh'], 'preis' => $t['e'] > 0 && $t['kwp'] > 0 ? $t['kwp'] / $t['e'] : null,
                 'rs' => ($t['rn'] ?? 0) > 0 ? $t['rs'] / $t['rn'] : null];
         }
+        $log = $this->OptimierungsLog($log);
         if (!$log) {
             return ['status' => 'keine', 'tage' => count($tageListe)];
         }
-        $erste = min(array_column($log, 't'));
-        $ersteTag = date('Y-m-d', $erste);
-        $vorher = array_slice(array_filter($tageListe, static fn ($k) => $k < $ersteTag, ARRAY_FILTER_USE_KEY), -30, null, true);
-        $nachher = array_filter($tageListe, static fn ($k) => $k > $ersteTag, ARRAY_FILTER_USE_KEY);
+        /*
+         * Stichtag: die erste Aenderung, vor der mindestens 7 Heiztage OHNE andere Aenderung liegen. Fruehere Aenderungen
+         * (z. B. gleich nach der Inbetriebnahme des Moduls) haben keine Vergleichsbasis – an ihnen darf die Auswertung
+         * nicht fuer immer haengen bleiben. Die Basis ist der ruhige Abschnitt direkt davor (hoechstens 30 Heiztage).
+         */
+        $stich = null;
+        $vorher = [];
+        $abschnittVon = '0000';
+        foreach ($log as $l) {
+            $tag = date('Y-m-d', $l['t']);
+            $ruhig = array_filter($tageListe, static fn ($k) => $k > $abschnittVon && $k < $tag, ARRAY_FILTER_USE_KEY);
+            if (count($ruhig) >= 7) {
+                $stich = $l['t'];
+                $vorher = array_slice($ruhig, -30, null, true);
+                break;
+            }
+            $abschnittVon = $tag;
+        }
         $spez = static fn (array $l): ?float => array_sum(array_column($l, 'kd')) > 0 ? array_sum(array_column($l, 'eh')) / array_sum(array_column($l, 'kd')) : null;
-        $res = ['status' => count($vorher) < 7 ? 'basis' : (count($nachher) < 3 ? 'nachher' : 'fertig'), 'basisTage' => count($vorher), 'nachherTage' => count($nachher),
-            'basis' => $spez($vorher), 'nachher' => $spez($nachher), 'seit' => $erste];
+        if ($stich === null) {
+            // noch keine Aenderung mit Basis: wie viele ruhige Heiztage seit der letzten Aenderung schon gemessen sind
+            $seitLetzter = array_filter($tageListe, static fn ($k) => $k > $abschnittVon, ARRAY_FILTER_USE_KEY);
+            $res = ['status' => 'basis', 'basisTage' => count($seitLetzter), 'frueh' => count($log), 'letzte' => (int) end($log)['t']];
+        } else {
+            $stichTag = date('Y-m-d', $stich);
+            $nachher = array_filter($tageListe, static fn ($k) => $k > $stichTag, ARRAY_FILTER_USE_KEY);
+            $res = ['status' => count($nachher) < 3 ? 'nachher' : 'fertig', 'basisTage' => count($vorher), 'nachherTage' => count($nachher),
+                'basis' => $spez($vorher), 'nachher' => $spez($nachher), 'seit' => $stich,
+                'frueh' => count(array_filter($log, static fn ($l) => $l['t'] < $stich))];
+        }
         /*
          * Baseline-Modell nach IPMVP Option C / ASHRAE Guideline 14: lineare Regression des taeglichen Heizstroms
          * auf die Gradtage der Vorher-Tage (eh = a + b * kd). Die Steigung b bildet ab, dass die Waermepumpe bei Kaelte
@@ -2014,6 +2059,29 @@ class BoschHeatpump extends IPSModuleStrict
             $res['schritte'][] = ['t' => $l['t'], 'text' => $l['text'], 'tage' => count($abschnitt), 'spez' => $spez($abschnitt)];
         }
         return $res;
+    }
+
+    /**
+     * Aenderungen fuer die Wirkungs-Auswertung: zeitlich sortiert, ohne alte Eintraege, die nur Raum-Soll oder
+     * Betriebsart gewechselt haben (bis Build 52 als "Heizkurve geändert (… / a / b / c / Soll)" gemeldet).
+     */
+    private function OptimierungsLog(array $log): array
+    {
+        usort($log, static fn ($a, $b) => $a['t'] <=> $b['t']);
+        $raus = [];
+        $vorige = null;
+        foreach ($log as $l) {
+            if (($l['art'] ?? '') === 'kurve' && preg_match('/^Heizkurve geändert \(Auslegung \/ Fußpunkt \/ Anhebung: (.*)\)$/u', $l['text'] ?? '', $m)) {
+                $teile = array_map('trim', explode(' / ', $m[1]));
+                $kurve = implode('/', array_slice($teile, 0, 3));
+                if (count($teile) > 3 && $kurve === $vorige) {
+                    continue;   // nur Raum-Soll/Betriebsart anders
+                }
+                $vorige = $kurve;
+            }
+            $raus[] = $l;
+        }
+        return $raus;
     }
 
     private function SparAuswertung(): array

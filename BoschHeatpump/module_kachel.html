@@ -1218,8 +1218,8 @@ const DETAIL = {
     }).join('');
     let opt;
     if (o.status === 'keine') opt = `<div class="muted">Noch keine Änderung an Heizkurve oder Ventilen. Sobald du etwas änderst, vergleicht das Modul den Heizstrom je Gradtag vorher und nachher.</div>`;
-    else if (o.status === 'basis') opt = `<div class="muted">Für den Vergleich fehlen Heiztage vor der ersten Änderung (${o.basisTage} von 7). Die Messung läuft ab jetzt; ältere Tage kennt das Modul noch nicht.</div>`;
-    else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Tage). Nach der Änderung braucht es noch einige Heiztage (${o.nachherTage} von 3).</div>`;
+    else if (o.status === 'basis') opt = `<div class="muted">Zum Vergleichen braucht das Modul mindestens 7 ganze Heiztage ohne Änderung, damit es weiß, wie viel Strom die Heizung vorher gebraucht hat. ${o.frueh === 1 ? 'Die bisherige Änderung kam' : 'Die bisherigen ' + o.frueh + ' Änderungen kamen'} früher – dafür gibt es keinen Vergleich. Seit der letzten Änderung (${new Date(o.letzte * 1000).toLocaleDateString('de-DE')}) sind ${o.basisTage} von 7 Heiztagen gemessen${o.basisTage >= 7 ? ' – ab der nächsten Änderung wird ausgewertet' : ''}. Jede weitere Änderung setzt diesen Zähler zurück.</div>`;
+    else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Heiztage vor dem ${new Date(o.seit * 1000).toLocaleDateString('de-DE')}). Nach der Änderung braucht es noch ganze Heiztage (${o.nachherTage} von 3; der Tag der Änderung und heute zählen nicht).</div>`;
     else {
       const md = o.modell || {}, sicher = Math.abs(o.kwh) > (o.unsicherheit || 0);
       opt = `<div class="sp-reihe">${groß(eur(o.euro), 'mindestens gespart seit ' + new Date(o.seit * 1000).toLocaleDateString('de-DE'), o.euro > 0, 'opt')}${groß((o.prozent > 0 ? '+' : '') + num(o.prozent, 1) + ' %', 'Heizstrom gegenüber Erwartung', o.prozent < 0 && sicher)}${groß(num(o.kwh, 0) + ' ± ' + num(o.unsicherheit || 0, 0) + ' kWh', 'Strom weniger (±1σ)', o.kwh > 0 && sicher)}</div>${rw(['opt'])}
