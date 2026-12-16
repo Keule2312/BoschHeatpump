@@ -85,6 +85,10 @@ Die Variablen werden automatisch angelegt (Präfix `B_` Wärmepumpe, `T_` Thermo
 
 Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betriebsart und Detailansichten für Heizkreis, Warmwasser, Wärmepumpe, Außen, Effizienz, Hinweise, Ersparnis, Heizkurve und hydraulischen Abgleich. Die Hinweise melden nur, was nicht schon an anderer Stelle steht (Abwesend und Abgleich haben eigene Anzeigen). Spreizung und Durchfluss werden erst ab 10 Minuten Kompressorlaufzeit und nicht beim Abtauen bewertet, Kompressorstarts ohne Warmwasser-Ladungen gezählt, und ein Heizstab bei der Warmwasserladung (z. B. Legionellenschutz) gilt nur als Info.
 
+Unter der Anlagengrafik zeigt eine __Zeitachse__ die letzten 24 Stunden: wann der Kompressor geheizt, Warmwasser geladen oder gekühlt hat und wann abgetaut wurde, mit Laufzeit, Starts und Abtau-Dauer. Sie wird ab dem Update aufgezeichnet und füllt sich von da an.
+
+Ein Tipp auf einen Wert in den Detailansichten öffnet die zugehörige Symcon-Variable (z. B. für Archiv und Diagramm). Schalter, Regler und Auswahlfelder in der Zeile behalten ihre eigene Funktion.
+
 In der Ansicht __Wärmepumpe__ hilft ein Spreizungs-Assistent, die Spreizung TC3/TC0 so einzustellen, dass WP-Kreis (PC0, berechnet) und Heizkreis (PC1) etwa gleich viel fördern – mit Beimischung, Vorschlag in Schritten, erwarteter Wirkung und Übernahme als Entwurf. Änderungen erscheinen im Verlauf der Ersparnis.
 
 Die Ansicht __Heizkurve__ zeigt die Regelungsart (außentemperaturgeführt, mit Fußpunkt und Komfortpunkt, einzelraumgeführt) und die Kurve (Vorlauf über Außentemperatur) mit Mindest-/Höchst-Vorlauf, Heizgrenze und aktuellem Betriebspunkt. Änderungen werden zuerst als Entwurf gestrichelt angezeigt, mit ihrer Wirkung auf den Vorlauf und den Stromverbrauch (ca. 2,5 % je Kelvin), und erst mit „Übernehmen“ an die Anlage gesendet. Eine Einstellhilfe weist auf abgeschnittene Kurven, hohe Vorlauftemperaturen und Empfehlungen aus dem Abgleich hin.

@@ -381,6 +381,7 @@ class BoschHeatpump extends IPSModuleStrict
         // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
         $this->RegisterAttributeString('StartsTag', '{}');
         $this->RegisterAttributeString('Abtau', '{}');   // laeuft, Beginn, Tag der Zaehlung heute
+        $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
 
         $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
@@ -546,6 +547,7 @@ class BoschHeatpump extends IPSModuleStrict
             'erweitert' => $this->ReadPropertyBoolean('ExtendedView'),
             'meta'     => $meta,
             'profiles' => $profiles,
+            'ids'      => array_combine(array_keys($meta), array_map(fn (string $i): int => $this->GetIDForIdent($i), array_keys($meta))),
             'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()] + $this->LaufWerte(),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
@@ -826,6 +828,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $changed = array_values(array_unique($changed));
         $changed = array_merge($changed, $this->AbtauMerken());
+        $this->LaufbandMerken();
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
             $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
@@ -1035,7 +1038,43 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
         $abtau = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund')];
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) []];
+    }
+
+    /** Was laeuft gerade: abtau, ww, kuehlen, heizen oder null (Kompressor steht) */
+    private function LaufArt(): ?string
+    {
+        $akt = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        if (preg_match('/abtau|defrost|enteis/', $akt) || ($this->Hat('B_ManuelleEnteisung') && $this->GetValue('B_ManuelleEnteisung'))) {
+            return 'abtau';
+        }
+        if (!$this->Hat('B_KompressorAktiv') || !$this->GetValue('B_KompressorAktiv')) {
+            return null;
+        }
+        if (preg_match('/warmwasser|dhw|tapwater/', $akt) || ($this->Hat('B_WarmwasserAktiv') && $this->GetValue('B_WarmwasserAktiv'))) {
+            return 'ww';
+        }
+        return preg_match('/k(ue|ü)hl|cool/', $akt) ? 'kuehlen' : 'heizen';
+    }
+
+    /** Zeitachse: Abschnitte [Beginn, Ende, Art] der letzten 26 h; der laufende Abschnitt steht in akt [Beginn, Art] */
+    private function LaufbandMerken(): void
+    {
+        $art = $this->LaufArt();
+        $b = json_decode($this->ReadAttributeString('Laufband'), true) ?: [];
+        $akt = $b['akt'] ?? null;
+        if (($akt[1] ?? null) === $art) {
+            return;
+        }
+        $jetzt = time();
+        $seg = $b['seg'] ?? [];
+        // Abschnitt abschliessen; ueber 6 h ohne Meldung (Symcon war aus) wird er verworfen
+        if ($akt !== null && $jetzt - (int) $akt[0] <= 21600) {
+            $seg[] = [(int) $akt[0], $jetzt, $akt[1]];
+        }
+        $seg = array_values(array_filter($seg, fn (array $s): bool => $s[1] > $jetzt - 93600));
+        $b = ['akt' => $art === null ? null : [$jetzt, $art], 'seg' => array_slice($seg, -400)];
+        $this->WriteAttributeString('Laufband', json_encode($b));
     }
 
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
