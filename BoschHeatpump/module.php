@@ -1119,7 +1119,9 @@ class BoschHeatpump extends IPSModuleStrict
             if ($a !== null && !empty($a['e'])) {
                 $changed = $this->NachlaufAbschliessen($st, $a, 'abtau');
             }
-            $a = ['b' => (int) ($ab['beginn'] ?? $jetzt), 'e' => 0, 't' => $jetzt, 'vor' => $vl, 'min' => $vl, 'max' => null, 'ue' => null, 'ueS' => 0, 'erh' => null, 'dz' => 0, 'w' => 0, 'hs' => 0, 'aus' => 0, 'soll' => null];
+            $raum = $this->NachlaufRaum();
+            $a = ['b' => (int) ($ab['beginn'] ?? $jetzt), 'e' => 0, 't' => $jetzt, 'vor' => $vl, 'min' => $vl, 'max' => null, 'ue' => null, 'ueS' => 0, 'erh' => null, 'dz' => 0, 'w' => 0, 'hs' => 0, 'aus' => 0, 'soll' => null,
+                'rvor' => $raum, 'rmax' => null, 'rmin' => null, 'kue' => 0.0, 'khs' => 0.0, 'hsS' => 0, 'pe' => $this->PreisStrom(), 'k' => [], 'kt' => 0];
         }
         if ($a === null) {
             return $changed;
@@ -1130,8 +1132,26 @@ class BoschHeatpump extends IPSModuleStrict
         $dt = min(120, max(0, $jetzt - (int) $a['t']));
         $a['t'] = $jetzt;
         $a['min'] = min((float) $a['min'], $vl);
+        $raum = $this->NachlaufRaum();
+        $soll = $this->NachlaufSoll();
+        // Verlauf fuer das Diagramm: hoechstens ein Punkt je Minute [Sekunden seit Beginn, Vorlauf, Soll, Raum]
+        if ($jetzt - (int) ($a['kt'] ?? 0) >= 60 && count($a['k'] ?? []) < 120) {
+            $a['k'][] = [$jetzt - (int) $a['b'], round($vl, 1), $soll === null ? null : round($soll, 1), $raum === null ? null : round($raum, 2)];
+            $a['kt'] = $jetzt;
+        }
         if (!empty($a['e'])) {
-            $soll = $this->NachlaufSoll();
+            if ($raum !== null) {
+                $a['rmax'] = max((float) ($a['rmax'] ?? $raum), $raum);
+                $a['rmin'] = min((float) ($a['rmin'] ?? $raum), $raum);
+            }
+            // Mehrverbrauch durch hoeheren Vorlauf: rund 2,5 % Strom je Kelvin ueber Soll (wie bei der Heizkurve)
+            if ($soll !== null && $vl > $soll && $this->Hat('B_AktKompressorleistung')) {
+                $a['kue'] += max(0, (float) $this->GetValue('B_AktKompressorleistung')) / 1000 * $dt / 3600 * 0.025 * ($vl - $soll);
+            }
+            if ($this->Hat('B_Zusatzheizer') && $this->GetValue('B_Zusatzheizer')) {
+                $a['hsS'] += $dt;
+                $a['khs'] += $this->NachlaufHeizstabKW() * $dt / 3600;
+            }
             $a['max'] = max((float) ($a['max'] ?? $vl), $vl);
             if ($soll !== null) {
                 $a['soll'] = $soll;
@@ -1187,8 +1207,23 @@ class BoschHeatpump extends IPSModuleStrict
             'w'    => (int) $a['w'],
             'hs'   => (int) $a['hs'],
             'aus'  => (int) $a['aus'],
-            'g'    => $grund
+            'g'    => $grund,
+            'rvor' => $a['rvor'] === null ? null : round((float) $a['rvor'], 2),
+            'rmax' => $a['rmax'] === null ? null : round((float) $a['rmax'], 2),
+            'rmin' => $a['rmin'] === null ? null : round((float) $a['rmin'], 2),
+            'kue'  => round((float) $a['kue'], 3),
+            'khs'  => round((float) $a['khs'], 3),
+            'hsM'  => (int) round((int) $a['hsS'] / 60),
+            'pe'   => $a['pe'],
+            'k'    => $a['k'] ?? []
         ];
+        // Verlaeufe nur fuer die letzten 10 Abtauvorgaenge behalten
+        $n = count($liste);
+        foreach ($liste as $i => $x) {
+            if ($i < $n - 10) {
+                unset($liste[$i]['k']);
+            }
+        }
         $this->WriteAttributeString('Nachlauf', json_encode(['akt' => null, 'liste' => array_slice($liste, -250)]));
         if ($a['ue'] !== null && $this->Hat('B_AbtauUeberschwingen')) {
             $this->SetValue('B_AbtauUeberschwingen', round(max(0, (float) $a['ue']), 1));
@@ -1200,7 +1235,41 @@ class BoschHeatpump extends IPSModuleStrict
     private function NachlaufFuerKachel(): array
     {
         $st = json_decode($this->ReadAttributeString('Nachlauf'), true) ?: [];
-        return ['akt' => $st['akt'] ?? null, 'liste' => $st['liste'] ?? [], 'fenster' => self::NACHLAUF_SEK];
+        $cop = $this->Hat('B_COP') ? (float) $this->GetValue('B_COP') : 0;
+        return ['akt' => $st['akt'] ?? null, 'liste' => $st['liste'] ?? [], 'fenster' => self::NACHLAUF_SEK, 'pe' => $this->PreisStrom(), 'cop' => $cop > 1 ? $cop : 3.0,
+            'raum' => count($this->AbgleichRooms()) > 0 ? 'fuehler' : ($this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 0 ? 'remote' : '')];
+    }
+
+    /** Raumtemperatur: Mittel der Raumfuehler aus dem Abgleich, sonst die Raumtemperatur am Thermostat (remote) */
+    private function NachlaufRaum(): ?float
+    {
+        $werte = [];
+        foreach ($this->AbgleichRooms() as $r) {
+            $v = GetValue((int) $r['Variable']);
+            if (is_numeric($v) && (float) $v > 5 && (float) $v < 35) {
+                $werte[] = (float) $v;
+            }
+        }
+        if ($werte) {
+            return array_sum($werte) / count($werte);
+        }
+        return $this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 5 ? (float) $this->GetValue('T_HK1RaumtempRemote') : null;
+    }
+
+    /** Leistung des Heizstabs in kW aus seiner Begrenzung (mit laufendem Kompressor 0/3/6/9 kW, sonst 3/6/9 kW); ohne Angabe 3 kW */
+    private function NachlaufHeizstabKW(): float
+    {
+        $komp = $this->Hat('B_KompressorAktiv') && $this->GetValue('B_KompressorAktiv');
+        if ($komp && $this->Hat('B_HeizstabKompressor')) {
+            $kw = [0, 3, 6, 9][(int) $this->GetValue('B_HeizstabKompressor')] ?? 0;
+            if ($kw > 0) {
+                return (float) $kw;
+            }
+        }
+        if ($this->Hat('B_HeizstabLeistung')) {
+            return (float) ([3, 6, 9][(int) $this->GetValue('B_HeizstabLeistung')] ?? 3);
+        }
+        return 3.0;
     }
 
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */
