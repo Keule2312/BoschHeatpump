@@ -380,7 +380,9 @@ class BoschHeatpump extends IPSModuleStrict
 
         // Zaehlerstaende zu Tagesbeginn fuer "Starts heute": {"tag":"2026-12-06","gesamt":..,"ww":..}
         $this->RegisterAttributeString('StartsTag', '{}');
-        $this->RegisterAttributeString('Abtau', '{}');   // laeuft, Beginn, Tag der Zaehlung heute
+        $this->RegisterAttributeString('Abtau', '{}');
+        $this->RegisterAttributeString('SzStat', '{}');     // Spreizung lernen: Messwerte je Spreizung und Aussentemperatur
+        $this->RegisterAttributeString('SzLernen', '{}');   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
         $this->RegisterAttributeString('Nachlauf', '{}'); // Vorlauf, Kompressor und Heizstab nach dem Abtauen (laufende Beobachtung und letzte 7 Tage)
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
@@ -507,6 +509,10 @@ class BoschHeatpump extends IPSModuleStrict
             $this->BilanzKostenNeu();
             return;
         }
+        if ($Ident === 'SpreizungLernen') {
+            $this->SzSteuern((string) $Value);
+            return;
+        }
         if ($Ident === 'AbgleichUebernehmen') {
             $this->AbgleichUebernehmen(is_string($Value) ? $Value : json_encode($Value));
             return;
@@ -555,7 +561,7 @@ class BoschHeatpump extends IPSModuleStrict
             'meta'     => $meta,
             'profiles' => $profiles,
             'ids'      => array_combine(array_keys($meta), array_map(fn (string $i): int => $this->GetIDForIdent($i), array_keys($meta))),
-            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()] + $this->LaufWerte(),
+            'values'   => $this->CollectValues(array_keys($meta)) + ['__ab' => $this->AbgleichAuswertung(), '__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung(), '__szl' => $this->SzAuswertung()] + $this->LaufWerte(),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
         $html = (string) file_get_contents(__DIR__ . '/module_kachel.html');
@@ -721,6 +727,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $this->WriteAttributeString('StartsTag', '{}');
         $this->PushValues(array_merge($this->CalculateStartsToday(), $this->AbtauTagWechsel()));
+        $this->SzNeuerTag();
         if ($this->Archiv() > 0) {
             $this->ArchivTageNachfuellen();   // Tage ergaenzen, an denen Symcon nicht lief
         }
@@ -835,6 +842,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $changed = array_values(array_unique($changed));
         $changed = array_merge($changed, $this->AbtauMerken());
+        $this->SzMessen();
         $this->LaufbandMerken();
         $changed = array_merge($changed, $this->NachlaufMerken());
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
@@ -1694,6 +1702,7 @@ class BoschHeatpump extends IPSModuleStrict
     {
         $changed = array_merge($this->ExternStaende(), $this->ExternLeistung());
         $this->SpreizungSammeln();
+        $this->SzTick();
         $b = json_decode($this->ReadAttributeString('Bilanz'), true) ?: [];
         $jetzt = $this->Zaehlerstaende();
         // Die Viertelstunde, die gerade zu Ende ging, gehoert zum Tag ihres Beginns (Lauf um 00:00:20 -> Vortag)
@@ -1864,7 +1873,325 @@ class BoschHeatpump extends IPSModuleStrict
             $changed = array_merge($changed, ['S_KostenWP', 'S_KostenOel', 'S_ErsparnisGesamt', 'S_ErsparnisJahr', 'S_ErsparnisHeute', 'S_ErsparnisOptimierung', 'S_OptimierungProzent']);
         }
         $this->PushValues($changed);
-        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung()], JSON_UNESCAPED_UNICODE));
+        $this->UpdateVisualizationValue(json_encode(['__sp' => $this->SparAuswertung(), '__sz' => $this->SpreizungAuswertung(), '__szl' => $this->SzAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    // =========================================================================
+    // Spreizung lernen (nur Vorschlaege): Wechselversuch zwischen bisheriger Spreizung und einem Nachbarwert 0,5 K daneben.
+    // Verglichen wird nur innerhalb gleicher Aussentemperatur (2-K-Bereiche), damit das Wetter nicht entscheidet.
+    // =========================================================================
+    private const SZ_SCHRITT = 0.5;
+    private const SZ_MIN_H = 12.0;      // verglichene Stunden, ab denen ein deutlicher Unterschied zaehlt
+    private const SZ_GLEICH_H = 36.0;   // verglichene Stunden, ab denen "kein messbarer Unterschied" gilt
+    private const SZ_SCHWELLE = 0.03;   // 3 % Arbeitszahl – darunter liegt es in der Messgenauigkeit
+
+    private function SzGrenzen(): array
+    {
+        $fbh = $this->Hat('T_HK1Heizungstyp') && (int) $this->GetValue('T_HK1Heizungstyp') === 3;
+        return [$fbh ? 3.0 : 4.0, 8.0];
+    }
+
+    private function SzSchluessel(float $k): string
+    {
+        return number_format(round($k * 2) / 2, 1, '.', '');
+    }
+
+    /** Bei jeder MQTT-Lieferung: Waerme, Strom, Durchfluesse und Laufzeit aufsummieren (zeitgewichtet) */
+    private function SzMessen(): void
+    {
+        $v = fn (string $id) => $this->Hat($id) ? $this->GetValue($id) : null;
+        $a = json_decode($this->GetBuffer('SzAkku'), true) ?: [];
+        $jetzt = time();
+        $dt = isset($a['t']) ? min(120, max(0, $jetzt - (int) $a['t'])) : 0;
+        $a['t'] = $jetzt;
+        $akt = mb_strtolower((string) $v('B_KompressorAktivitaet'));
+        $q0 = (float) $v('B_DurchflussPC0');
+        if ($q0 > 0) {
+            $this->SetBuffer('SzPC0Zeit', (string) $jetzt);
+        }
+        $heizt = $v('B_KompressorAktiv') && !$v('B_WarmwasserAktiv') && !$v('B_WWKLaden') && !preg_match('/wasser|dhw|kühl|cool|pool/', $akt);
+        if ($dt > 0 && $heizt) {
+            $a['hl'] = ($a['hl'] ?? 0) + $dt;   // Heizlaufzeit (fuer Abtauen und Starts je Stunde)
+        }
+        $tc0 = $v('B_TC0');
+        $tc3 = $v('B_TC3') ?: $v('B_TC1');
+        // Waerme: gemessener PC0-Durchfluss x Spreizung. Kommt er (unter ca. 50 % Pumpenleistung) nicht, gilt der Moment nicht –
+        // sonst wuerden die Spreizungen ungleich bewertet. Nur wenn nie ein Messwert kommt, ersatzweise die Waermeleistung der WP.
+        $mitMessung = $jetzt - (int) $this->GetBuffer('SzPC0Zeit') < 7 * 86400;
+        $ruhig = $heizt && $this->Eingeschwungen() && !preg_match('/abtau|defrost/', $akt) && $tc0 !== null && $tc3;
+        $waerme = 0.0;
+        if ($ruhig) {
+            $spr = (float) $tc3 - (float) $tc0;
+            $waerme = $mitMessung ? ($q0 > 0 && $spr > 0.5 ? $q0 * 1.154 * $spr : 0.0) : (float) $v('B_Kompressorleistung') * 1000;
+        }
+        if ($dt > 0 && $waerme > 0) {
+            $a['hs'] = ($a['hs'] ?? 0) + $dt;
+            $a['w'] = ($a['w'] ?? 0) + $waerme * $dt;
+            $a['e'] = ($a['e'] ?? 0) + (float) $v('B_AktKompressorleistung') * $dt;
+            $a['q0'] = ($a['q0'] ?? 0) + ($q0 > 0 ? $q0 : (float) $v('B_DurchflussPC0Berechnet')) * $dt;
+            $a['q1'] = ($a['q1'] ?? 0) + (float) $v('B_Durchfluss1') * $dt;
+            if ($v('B_VorlaufAktuell') !== null) {
+                $a['mi'] = ($a['mi'] ?? 0) + ((float) $tc3 - (float) $v('B_VorlaufAktuell')) * $dt;
+            }
+        } elseif ($dt > 0) {
+            $a['stoer'] = true;   // Viertelstunde nicht durchgehend ruhig: externe Zaehler gelten dann nicht
+        }
+        $this->SetBuffer('SzAkku', json_encode($a));
+    }
+
+    /** Viertelstuendlich: Summen der Viertelstunde der aktuellen Spreizung und dem Aussentemperatur-Bereich zuordnen */
+    private function SzTick(): void
+    {
+        $v = fn (string $id) => $this->Hat($id) ? $this->GetValue($id) : null;
+        $a = json_decode($this->GetBuffer('SzAkku'), true) ?: [];
+        $ext = $this->ExternSummen();
+        $strom = ($ext['innen'] ?? 0) + ($ext['aussen'] ?? 0);
+        $zaehler = ['ab' => (int) $v('B_AbtauGesamt'), 'st' => (int) $v('B_KompressorStarts'), 'x' => $strom];
+        $vorher = $a['z'] ?? null;
+        $aussen = $v('B_Aussentemperatur');
+        $soll = $v('B_TempDiffHeizen');
+        if ($vorher !== null && $aussen !== null && $soll !== null && (($a['hl'] ?? 0) > 0)) {
+            $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
+            $sk = $this->SzSchluessel((float) $soll);
+            $bk = (string) (int) (floor((float) $aussen / 2) * 2);
+            $b = $stat[$sk][$bk] ?? [];
+            foreach (['hl', 'hs', 'w', 'e', 'q0', 'q1', 'mi'] as $f) {
+                $b[$f] = ($b[$f] ?? 0) + ($a[$f] ?? 0);
+            }
+            $b['ab'] = ($b['ab'] ?? 0) + max(0, $zaehler['ab'] - $vorher['ab']);
+            $b['st'] = ($b['st'] ?? 0) + max(0, $zaehler['st'] - $vorher['st']);
+            // externe Zaehler (ganzes System inkl. Pumpen): nur fuer Viertelstunden, die durchgehend ruhig liefen
+            $dx = $zaehler['x'] - $vorher['x'];
+            if (empty($a['stoer']) && ($a['hs'] ?? 0) >= 600 && $dx > 0) {
+                $b['hx'] = ($b['hx'] ?? 0) + $a['hs'];
+                $b['wx'] = ($b['wx'] ?? 0) + $a['w'];
+                $b['ex'] = ($b['ex'] ?? 0) + $dx * 3.6e6;
+            }
+            $stat[$sk][$bk] = $b;
+            $this->WriteAttributeString('SzStat', json_encode($stat));
+        }
+        $this->SetBuffer('SzAkku', json_encode(['t' => $a['t'] ?? time(), 'z' => $zaehler]));
+        $this->SzEntscheiden();
+    }
+
+    /** Vergleich zweier Spreizungen ueber die gemeinsamen Aussentemperatur-Bereiche */
+    private function SzVergleich(array $stat, string $basis, string $kand): array
+    {
+        $sw = $sd = $gleichSinn = 0.0;
+        $teile = [];
+        $abB = $abK = $stB = $stK = $hlB = $hlK = 0.0;
+        foreach ($stat[$basis] ?? [] as $bk => $b) {
+            $k = $stat[$kand][$bk] ?? null;
+            if ($k === null) {
+                continue;
+            }
+            // Strom aus den externen Zaehlern, wenn beide genug davon haben, sonst Kompressorleistung von EMS-ESP
+            if (($b['hx'] ?? 0) >= 1800 && ($k['hx'] ?? 0) >= 1800 && $b['ex'] > 0 && $k['ex'] > 0) {
+                [$copB, $copK, $hB, $hK] = [$b['wx'] / $b['ex'], $k['wx'] / $k['ex'], $b['hx'], $k['hx']];
+            } elseif (($b['hs'] ?? 0) >= 1800 && ($k['hs'] ?? 0) >= 1800 && $b['e'] > 0 && $k['e'] > 0) {
+                [$copB, $copK, $hB, $hK] = [$b['w'] / $b['e'], $k['w'] / $k['e'], $b['hs'], $k['hs']];
+            } else {
+                continue;
+            }
+            $w = min($hB, $hK) / 3600;
+            $d = $copK / $copB - 1;
+            $sw += $w;
+            $sd += $w * $d;
+            $teile[] = [$w, $d];
+            $wl = min($b['hl'] ?? 0, $k['hl'] ?? 0);
+            if ($wl > 0) {
+                $abB += ($b['ab'] ?? 0) / $b['hl'] * $wl;
+                $abK += ($k['ab'] ?? 0) / $k['hl'] * $wl;
+                $stB += ($b['st'] ?? 0) / $b['hl'] * $wl;
+                $stK += ($k['st'] ?? 0) / $k['hl'] * $wl;
+                $hlB += $wl;
+            }
+        }
+        $diff = $sw > 0 ? $sd / $sw : 0.0;
+        foreach ($teile as [$w, $d]) {
+            if (($d >= 0) === ($diff >= 0)) {
+                $gleichSinn += $w;
+            }
+        }
+        $proStunde = fn ($x) => $hlB > 0 ? $x / $hlB * 3600 : null;
+        $r = ['stunden' => round($sw, 1), 'diff' => round($diff * 100, 1), 'einig' => $sw > 0 ? round($gleichSinn / $sw, 2) : 0,
+            'abB' => $proStunde($abB), 'abK' => $proStunde($abK), 'stB' => $proStunde($stB), 'stK' => $proStunde($stK)];
+        $schlechterNebenbei = ($r['abK'] !== null && $r['abK'] > $r['abB'] * 1.25 + 0.05) || ($r['stK'] !== null && $r['stK'] > $r['stB'] * 1.25 + 0.1);
+        if ($sw < self::SZ_MIN_H) {
+            $r['urteil'] = 'messen';
+        } elseif ($diff >= self::SZ_SCHWELLE && $r['einig'] >= 0.7 && !$schlechterNebenbei) {
+            $r['urteil'] = 'besser';
+        } elseif (($diff <= -self::SZ_SCHWELLE && $r['einig'] >= 0.7) || ($schlechterNebenbei && $diff < self::SZ_SCHWELLE)) {
+            $r['urteil'] = 'schlechter';
+            $r['grund'] = $diff <= -self::SZ_SCHWELLE ? 'arbeitszahl' : 'abtauen/starts';
+        } elseif ($sw >= self::SZ_GLEICH_H) {
+            $r['urteil'] = 'gleich';
+        } else {
+            $r['urteil'] = 'messen';
+        }
+        return $r;
+    }
+
+    /** Naechster Kandidat neben der Basis in der Richtung; null, wenn ausserhalb der Grenzen oder schon beurteilt */
+    private function SzNaechster(array $st, int $richtung): ?float
+    {
+        [$min, $max] = $this->SzGrenzen();
+        $c = round(($st['basis'] + $richtung * self::SZ_SCHRITT) * 2) / 2;
+        if ($c < $min - 0.01 || $c > $max + 0.01 || isset($st['urteile'][$this->SzSchluessel($c)])) {
+            return null;
+        }
+        return $c;
+    }
+
+    private function SzLog(array &$st, string $text): void
+    {
+        $st['log'] = array_slice(array_merge([['t' => time(), 'text' => $text]], $st['log'] ?? []), 0, 12);
+    }
+
+    /** Test starten (bei der aktuellen Spreizung), pausieren, fortsetzen oder neu beginnen – Messdaten bleiben erhalten */
+    private function SzSteuern(string $was): void
+    {
+        $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
+        $soll = $this->Hat('B_TempDiffHeizen') ? (float) $this->GetValue('B_TempDiffHeizen') : null;
+        if ($was === 'pause' && ($st['modus'] ?? '') === 'test') {
+            $st['modus'] = 'pause';
+            $this->SzLog($st, 'Test pausiert');
+        } elseif ($was === 'weiter' && ($st['modus'] ?? '') === 'pause') {
+            $st['modus'] = 'test';
+            $this->SzLog($st, 'Test fortgesetzt');
+        } elseif (($was === 'start' || $was === 'neu') && $soll !== null) {
+            $st = ['log' => $st['log'] ?? []];
+            $this->SzBeginnen($st, round($soll * 2) / 2);
+        } elseif ($was === 'daten') {
+            $this->WriteAttributeString('SzStat', '{}');
+            $this->SzLog($st, 'Messdaten gelöscht');
+        }
+        $this->WriteAttributeString('SzLernen', json_encode($st));
+        $this->UpdateVisualizationValue(json_encode(['__szl' => $this->SzAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    private function SzBeginnen(array &$st, float $basis): void
+    {
+        $st = ['modus' => 'test', 'basis' => $basis, 'urteile' => [], 'gewendet' => false, 'heute' => 'basis', 'tag' => date('Y-m-d'), 'log' => $st['log'] ?? []];
+        // erste Richtung: zur Empfehlung aus dem Durchfluss-Abgleich, sonst groessere Spreizung (weniger Pumpenstrom)
+        $empf = $this->SpreizungAuswertung();
+        $st['richtung'] = ($empf['status'] ?? '') === 'fertig' && abs($empf['empfehlung'] - $basis) >= 0.5 && $empf['empfehlung'] < $basis ? -1 : 1;
+        $k = $this->SzNaechster($st, $st['richtung']);
+        if ($k === null) {
+            $st['richtung'] = -$st['richtung'];
+            $st['gewendet'] = true;
+            $k = $this->SzNaechster($st, $st['richtung']);
+        }
+        if ($k === null) {
+            $st['modus'] = 'fertig';
+            $this->SzLog($st, 'Kein Nachbarwert innerhalb der Grenzen – nichts zu testen');
+            return;
+        }
+        $st['kandidat'] = $k;
+        $this->SzLog($st, sprintf('Test beginnt: %s K gegen %s K, täglich abwechselnd', $this->SzZahl($basis), $this->SzZahl($k)));
+    }
+
+    private function SzZahl(float $x): string
+    {
+        return number_format($x, 1, ',', '');
+    }
+
+    /** Nach jeder Viertelstunde: Handeingriff erkennen, Vergleich bewerten, naechsten Schritt festlegen */
+    private function SzEntscheiden(): void
+    {
+        $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
+        if (($st['modus'] ?? '') !== 'test' || !$this->Hat('B_TempDiffHeizen')) {
+            return;
+        }
+        $soll = round((float) $this->GetValue('B_TempDiffHeizen') * 2) / 2;
+        if (abs($soll - $st['basis']) > 0.05 && abs($soll - $st['kandidat']) > 0.05) {
+            $this->SzLog($st, sprintf('Spreizung von Hand auf %s K gestellt – Test beginnt von dort neu', $this->SzZahl($soll)));
+            $this->SzBeginnen($st, $soll);
+            $this->WriteAttributeString('SzLernen', json_encode($st));
+            return;
+        }
+        $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
+        $vg = $this->SzVergleich($stat, $this->SzSchluessel($st['basis']), $this->SzSchluessel($st['kandidat']));
+        if ($vg['urteil'] === 'messen') {
+            return;
+        }
+        $k = $st['kandidat'];
+        $st['urteile'][$this->SzSchluessel($k)] = $vg['urteil'];
+        $txt = sprintf('%s K gegenüber %s K: Arbeitszahl %s%s %% aus %s h', $this->SzZahl($k), $this->SzZahl($st['basis']),
+            $vg['diff'] >= 0 ? '+' : '−', number_format(abs($vg['diff']), 1, ',', ''), number_format($vg['stunden'], 0, ',', ''));
+        if ($vg['urteil'] === 'besser') {
+            $this->SzLog($st, $txt . ' → besser, wird neuer Ausgangswert');
+            $st['urteile'][$this->SzSchluessel($st['basis'])] = 'schlechter';
+            $st['basis'] = $k;
+            $st['heute'] = 'basis';
+            $naechster = $this->SzNaechster($st, $st['richtung']);
+        } else {
+            $this->SzLog($st, $txt . ($vg['urteil'] === 'gleich' ? ' → kein messbarer Unterschied' : ' → schlechter' . (($vg['grund'] ?? '') === 'abtauen/starts' ? ' (mehr Abtauen oder Starts)' : '')));
+            $st['heute'] = 'basis';
+            $naechster = null;
+            if (!$st['gewendet']) {
+                $st['gewendet'] = true;
+                $st['richtung'] = -$st['richtung'];
+                $naechster = $this->SzNaechster($st, $st['richtung']);
+            }
+        }
+        if ($naechster === null) {
+            $st['modus'] = 'fertig';
+            unset($st['kandidat']);
+            $this->SzLog($st, sprintf('Fertig: %s K ist die beste gemessene Spreizung', $this->SzZahl($st['basis'])));
+        } else {
+            $st['kandidat'] = $naechster;
+            $this->SzLog($st, sprintf('Nächster Test: %s K gegen %s K', $this->SzZahl($st['basis']), $this->SzZahl($naechster)));
+        }
+        $this->WriteAttributeString('SzLernen', json_encode($st));
+    }
+
+    /** Um Mitternacht: beim Wechselversuch die andere Spreizung vorschlagen */
+    private function SzNeuerTag(): void
+    {
+        $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
+        if (($st['modus'] ?? '') !== 'test') {
+            return;
+        }
+        $st['heute'] = ($st['heute'] ?? 'basis') === 'basis' ? 'kandidat' : 'basis';
+        $st['tag'] = date('Y-m-d');
+        $this->WriteAttributeString('SzLernen', json_encode($st));
+        $this->UpdateVisualizationValue(json_encode(['__szl' => $this->SzAuswertung()], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Fuer die Kachel: Zustand, heutiger Vorschlag, Vergleich und Messwerte je Spreizung */
+    private function SzAuswertung(): array
+    {
+        $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
+        $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
+        $werte = [];
+        foreach ($stat as $sk => $baender) {
+            $s = ['hl' => 0, 'hs' => 0, 'w' => 0, 'e' => 0, 'hx' => 0, 'wx' => 0, 'ex' => 0, 'ab' => 0, 'st' => 0, 'q0' => 0, 'q1' => 0, 'mi' => 0];
+            foreach ($baender as $b) {
+                foreach ($s as $f => $_) {
+                    $s[$f] += $b[$f] ?? 0;
+                }
+            }
+            $werte[] = ['k' => (float) $sk, 'h' => round($s['hl'] / 3600, 1), 'hr' => round($s['hs'] / 3600, 1),
+                'cop' => $s['hx'] >= 3600 && $s['ex'] > 0 ? round($s['wx'] / $s['ex'], 2) : ($s['e'] > 0 ? round($s['w'] / $s['e'], 2) : null),
+                'quelle' => $s['hx'] >= 3600 && $s['ex'] > 0 ? 'zaehler' : 'kompressor',
+                'ab' => $s['hl'] > 0 ? round($s['ab'] / $s['hl'] * 3600, 2) : null, 'st' => $s['hl'] > 0 ? round($s['st'] / $s['hl'] * 3600, 2) : null,
+                'verh' => $s['hs'] > 0 && $s['q1'] > 0 ? round($s['q0'] / $s['q1'], 2) : null, 'mi' => $s['hs'] > 0 ? round($s['mi'] / $s['hs'], 1) : null,
+                'bereiche' => count($baender)];
+        }
+        usort($werte, static fn ($a, $b) => $a['k'] <=> $b['k']);
+        $res = ['modus' => $st['modus'] ?? 'aus', 'werte' => $werte, 'log' => $st['log'] ?? [], 'urteile' => $st['urteile'] ?? (object) [],
+            'minH' => self::SZ_MIN_H, 'gleichH' => self::SZ_GLEICH_H, 'schwelle' => self::SZ_SCHWELLE * 100,
+            'gemessen' => time() - (int) $this->GetBuffer('SzPC0Zeit') < 7 * 86400];
+        if (isset($st['basis'])) {
+            $res['basis'] = $st['basis'];
+        }
+        if (($st['modus'] ?? '') !== 'aus' && isset($st['kandidat'])) {
+            $res['kandidat'] = $st['kandidat'];
+            $res['heute'] = ($st['heute'] ?? 'basis') === 'kandidat' ? $st['kandidat'] : $st['basis'];
+            $res['vergleich'] = $this->SzVergleich($stat, $this->SzSchluessel($st['basis']), $this->SzSchluessel($st['kandidat']));
+        }
+        return $res;
     }
 
     /**
