@@ -127,10 +127,19 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .tl-achse{position:relative;height:15px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .tl-achse span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 .tl-achse span:first-child{transform:none}.tl-achse span:last-child{transform:translateX(-100%)}
+.tl i.nl{top:50%;bottom:auto;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 8px rgba(var(--c),.9);z-index:2}
+.nl-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:4px 0 10px}
+.nl-kpi div{background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.nl-kpi b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.nl-kpi span{font-size:11.5px;color:var(--muted)}
+.nl-tab td.z .j{white-space:normal}
+@media (max-width:520px){ .nl-tab .nl-vor{display:none} .nl-tab td:first-child{white-space:nowrap} }
+.ab-tab tr.nl0 .e{color:var(--ok)} .ab-tab tr.nl1 .e{color:var(--warn)} .ab-tab tr.nl2 .e{color:var(--bad)}
 .tl-z.achse{margin:-4px 0 0}
 .tl-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 22px;font-size:12px;color:var(--muted)}
 .tl-leg span{display:inline-flex;align-items:center;gap:6px}
 .tl-leg span::before{content:"";width:10px;height:10px;border-radius:3px;background:rgb(var(--c));box-shadow:0 0 6px rgba(var(--c),.6)}
+.tl-leg span.tl-nl{margin-left:6px}.tl-leg span.tl-nl::before{display:none}.tl-leg span.tl-nl~span::before{border-radius:50%}
 .tl-leer{font-size:13px;color:var(--muted);padding:6px 0}
 /* Tipp auf einen Wert oeffnet die Variable in Symcon (ab 8.2) */
 .row.oeffnet{cursor:pointer}
@@ -527,6 +536,9 @@ function hinweise() {
   // Abtauen: bei feuchter Luft um 0 °C sind 20–30 am Tag normal, sonst deutlich weniger
   const abt = val('B_AbtauHeute'), feucht = aussen !== undefined && aussen > -7 && aussen < 5;
   if (abt !== undefined && abt > (feucht ? 36 : 24)) h.push(['info', 'Viele Abtauvorgänge heute', abt + (val('B_AbtauDauer') > 0 ? ' · zuletzt ' + fmt('B_AbtauDauer') : '') + ' · Verdampfer auf Eis oder Schmutz prüfen']);
+  const nl = nlAuswertung();
+  if (nl && nl.mit >= 3 && nl.median >= 3.5) h.push(['info', 'Vorlauf schwingt nach dem Abtauen über', 'meist ' + kplus(nl.median) + ' über Soll · ' + nl.deutlich + ' von ' + nl.mit + ' deutlich' + (nl.hs ? ' · ' + nl.hs + '× Heizstab' : '') + ' · Details unter Wärmepumpe']);
+  else if (nl && nl.n >= 3 && nl.hs >= Math.max(2, nl.n / 3)) h.push(['info', 'Heizstab nach dem Abtauen', nl.hs + ' von ' + nl.n + ' Abtauvorgängen · Details unter Wärmepumpe']);
   const q0 = pc0Fluss(), q1 = val('B_Durchfluss1');
   if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && q0 > 0 && q1 > 0) {
     const w = num(q0, 0) + ' / ' + num(q1, 0) + ' l/h' + (pc0Gemessen() ? '' : ' (PC0 berechnet)');
@@ -628,6 +640,30 @@ function kopf(m) {
   </div>`;
 }
 
+/* ---- Nach dem Abtauen: Ueberschwingen des Vorlaufs (nur gemessen, kein Eingriff) ---- */
+const NL_STUFE = [['ruhig', GLOW.ok], ['leicht', GLOW.warn], ['deutlich', '232,96,96']];
+const nlStufe = x => x.ue === null || x.ue === undefined ? -1 : x.ue < 1.5 ? 0 : x.ue < 3.5 ? 1 : 2;
+const nlListe = (tage = 7) => ((V.__nachlauf && V.__nachlauf.liste) || []).filter(x => x && x.e * 1000 > Date.now() - tage * 864e5);
+const kplus = v => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v), 1) + ' K';
+function nlTip(x) {
+  const t = [];
+  if (x.ue !== null && x.ue !== undefined) t.push('Überschwingen ' + kplus(x.ue) + ' (' + NL_STUFE[nlStufe(x)][0] + ')');
+  if (x.ueM > 0) t.push(x.ueM + ' min über Soll');
+  if (x.hs) t.push('Heizstab');
+  if (x.aus) t.push('Kompressor aus');
+  if (x.g !== 'ok') t.push(x.g === 'ww' ? 'Warmwasser unterbrach' : 'nächstes Abtauen unterbrach');
+  return t.join(' · ');
+}
+function nlAuswertung() {
+  const l = nlListe(), m = l.filter(x => x.ue !== null && x.ue !== undefined);
+  if (!l.length) return null;
+  const mittel = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+  const sort = m.map(x => x.ue).sort((a, b) => a - b);
+  return {n: l.length, mit: m.length, median: sort.length ? sort[Math.floor(sort.length / 2)] : null, max: sort.length ? sort[sort.length - 1] : null,
+    deutlich: m.filter(x => nlStufe(x) === 2).length, hs: l.filter(x => x.hs).length, aus: l.filter(x => x.aus).length,
+    erh: mittel(l.filter(x => x.erh !== null && x.erh !== undefined).map(x => x.erh)), ueM: mittel(m.map(x => x.ueM || 0))};
+}
+
 /* ---- Zeitachse: Kompressor (Heizen / Warmwasser / Kuehlen) und Abtauen der letzten 24 Stunden ---- */
 const LAUF = {heizen: ['Heizen', GLOW.heat], ww: ['Warmwasser', GLOW.dhw], kuehlen: ['Kühlen', GLOW.cool], abtau: ['Abtauen', '168,176,192']};
 function zeitachse() {
@@ -645,9 +681,32 @@ function zeitachse() {
   const marken = []; for (let t = Math.ceil(von / 21600) * 21600; t < jetzt; t += 21600) if (t - von > 9000 && jetzt - t > 9000) marken.push(t);
   return `<div class="sec"><div class="label">Letzte 24 Stunden</div>
     <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${kompr.length}× an${ww ? ` · ${ww}× WW` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
-    <div class="tl-z"><span>Abtauen<small>${abt.length}× · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}</div></div>
+    <div class="tl-z"><span>Abtauen<small>${abt.length}× · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
     <div class="tl-z achse"><span></span><div class="tl-achse"><span style="left:0">${uhr(von)}</span>${marken.map(t => `<span style="left:${pz(t)}">${uhr(t)}</span>`).join('')}<span style="left:100%">jetzt</span></div></div>
-    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}</div></div>`;
+    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? ` <span class="tl-nl">Punkt = Vorlauf nach dem Abtauen:</span>${NL_STUFE.map(z => `<span style="--c:${z[1]}">${z[0]}</span>`).join('')}` : ''}</div></div>`;
+}
+
+function nachAbtauen() {
+  const a = V.__nachlauf && V.__nachlauf.akt, l = nlListe(), w = nlAuswertung();
+  if (!a && !l.length) return has('B_AbtauUeberschwingen') ? `<div class="sec"><div class="label">Nach dem Abtauen</div><div class="muted">Noch kein Abtauvorgang beobachtet. Ab dem nächsten Abtauen misst das Modul ${Math.round(((V.__nachlauf && V.__nachlauf.fenster) || 2400) / 60)} Minuten lang, ob der Vorlauf über das Soll schießt.</div></div>` : '';
+  const uhr = t => new Date(t * 1000).toLocaleString('de-DE', {weekday: 'short', hour: '2-digit', minute: '2-digit'}).replace(',', '');
+  const laeuft = a ? (a.e ? `Beobachtung läuft · noch ${Math.max(1, Math.round((a.e + ((V.__nachlauf.fenster) || 2400) - Date.now() / 1000) / 60))} min${a.ue !== null && a.ue !== undefined ? ' · bisher ' + kplus(a.ue) : ''}` : 'Abtauen läuft · Beobachtung beginnt danach') : '';
+  const kpi = w ? `<div class="nl-kpi">
+      <div><b>${w.median === null ? '–' : kplus(w.median)}</b><span>typisch über Soll (Median)</span></div>
+      <div><b>${w.max === null ? '–' : kplus(w.max)}</b><span>höchstes Überschwingen</span></div>
+      <div><b>${w.ueM === null ? '–' : num(w.ueM, 0) + ' min'}</b><span>Ø mehr als 1 K über Soll</span></div>
+      <div><b>${w.erh === null ? '–' : num(w.erh, 0) + ' min'}</b><span>Ø bis Soll wieder erreicht</span></div>
+      <div><b>${w.hs} / ${w.n}</b><span>mit Heizstab danach</span></div>
+      <div><b>${w.aus} / ${w.n}</b><span>Kompressor danach aus</span></div></div>` : '';
+  const zeilen = l.slice(-8).reverse().map(x => `<tr class="nl${Math.max(0, nlStufe(x))}" tabindex="0" title="${esc(nlTip(x))}"><td>${esc(uhr(x.e))}<div class="j">${x.d} min Abtauen${x.g !== 'ok' ? ' · ' + (x.g === 'ww' ? 'WW unterbrach' : 'Abtauen unterbrach') : ''}</div></td>
+      <td class="z nl-vor">${num(x.vor, 1)} → ${num(x.min, 1)}<div class="j">vorher → tiefster</div></td>
+      <td class="z">${x.max === null ? '–' : num(x.max, 1)}<div class="j">${x.soll === null ? 'kein Soll' : 'Soll ' + num(x.soll, 1)}</div></td>
+      <td class="z"><span class="e">${x.ue === null ? '–' : kplus(x.ue)}</span><div class="j">${[x.hs ? 'Heizstab' : '', x.aus ? 'Stopp' : '', x.dz ? 'Drehzahl ' + x.dz + ' %' : ''].filter(Boolean).join(' · ') || '&nbsp;'}</div></td></tr>`).join('');
+  return `<div class="sec"><div class="label">Nach dem Abtauen <span class="tipp">· letzte 7 Tage · nur gemessen</span></div>
+    ${laeuft ? `<div class="muted" style="margin-bottom:8px">${laeuft}</div>` : ''}${kpi}
+    ${zeilen ? `<table class="ab-tab nl-tab"><tr><th>Abtauen</th><th class="z nl-vor">Vorlauf °C</th><th class="z">höchster °C</th><th class="z">über Soll</th></tr>${zeilen}</table>` : ''}
+    ${has('B_AbtauUeberschwingen') ? `<div class="rows" style="margin-top:10px">${zeile('B_AbtauUeberschwingen', {name: 'Überschwingen nach letztem Abtauen', meta: 'für Archiv und Diagramm'})}</div>` : ''}
+    <div class="muted hk-hinweis">Gemessen wird der Vorlauf (T0) gegen das Soll der Heizkurve, ${Math.round(((V.__nachlauf && V.__nachlauf.fenster) || 2400) / 60)} min nach jedem Abtauen. Bis 1,5 K gilt als ruhig, ab 3,5 K als deutlich. Warmwasser oder ein weiteres Abtauen beenden die Messung vorzeitig. Das Modul greift noch nicht ein.</div></div>`;
 }
 
 function uebersicht() {
@@ -1210,6 +1269,7 @@ const DETAIL = {
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}) +
         zeile('B_AbtauHeute', {name: 'Abtauvorgänge heute'}) + zeile('B_AbtauGestern', {name: 'Abtauvorgänge gestern'}) + zeile('B_AbtauDauer', {name: 'Dauer letzter Abtauvorgang'}) +
         zeile('B_AbtauGesamt', {name: 'Abtauvorgänge gezählt', meta: 'seit Beginn der Zählung'}), true) +
+      nachAbtauen() +
       sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_TC3', {name: 'Vorlauf WP-Kreis (TC3)'}) + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf WP-Kreis (TC0)'}) +
         zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: aus Wärmeleistung und TC3−TC0'}) : zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0 · EMS-ESP liefert keinen Messwert'})) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
         zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +

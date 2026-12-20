@@ -60,6 +60,7 @@ class BoschHeatpump extends IPSModuleStrict
         'B_AbtauGestern'            => ['Abtauvorgänge gestern',               VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
         'B_AbtauGesamt'             => ['Abtauvorgänge gezählt',              VARIABLETYPE_INTEGER, '',                  false, '',                    'Kompressor'],
         'B_AbtauDauer'              => ['Dauer letzter Abtauvorgang',           VARIABLETYPE_INTEGER, 'BHP.Minutes',       false, '',                    'Kompressor'],
+        'B_AbtauUeberschwingen'     => ['Überschwingen nach letztem Abtauen',   VARIABLETYPE_FLOAT,   'BHP.TempDiff',      false, '',                    'Kompressor'],
         'B_Zirkpumpendrehzahl'      => ['Drehzahl Heizungspumpe PC0',           VARIABLETYPE_INTEGER, 'BHP.Percent',       false, 'hpcircspd|circpumpspd',         'Kompressor'],
         'B_Pumpensolldruck'         => ['Pumpensolldruck',                      VARIABLETYPE_INTEGER, 'BHP.mbar',          true,  'hpsetdiffpress|pumpsetpressure',     'Kompressor'],
         'B_Schaltventil'            => ['Schaltventil',                         VARIABLETYPE_BOOLEAN, '~Switch',           false, 'hpswitchvalve|switchvalve',         'Kompressor'],
@@ -382,6 +383,7 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterAttributeString('StartsTag', '{}');
         $this->RegisterAttributeString('Abtau', '{}');   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
+        $this->RegisterAttributeString('Nachlauf', '{}'); // Vorlauf, Kompressor und Heizstab nach dem Abtauen (laufende Beobachtung und letzte 7 Tage)
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
 
         $this->RegisterTimer('UpdateTimer', 0, 'BHP_RequestUpdate($_IPS[\'TARGET\']);');
@@ -829,6 +831,7 @@ class BoschHeatpump extends IPSModuleStrict
         $changed = array_values(array_unique($changed));
         $changed = array_merge($changed, $this->AbtauMerken());
         $this->LaufbandMerken();
+        $changed = array_merge($changed, $this->NachlaufMerken());
         if (array_intersect($changed, ['B_Kompressorleistung', 'B_AktKompressorleistung', 'B_TC0', 'B_TC1', 'B_TC3', 'B_KompressorAktiv', 'B_KompressorAktivitaet'])) {
             $changed = array_merge($changed, $this->CalculateFlowPC0(), $this->CalculateCOPNow());
         }
@@ -1038,7 +1041,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
         $abtau = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) []];
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) [], '__nachlauf' => $this->NachlaufFuerKachel()];
     }
 
     /** Was laeuft gerade: abtau, ww, kuehlen, heizen oder null (Kompressor steht) */
@@ -1075,6 +1078,129 @@ class BoschHeatpump extends IPSModuleStrict
         $seg = array_values(array_filter($seg, fn (array $s): bool => $s[1] > $jetzt - 93600));
         $b = ['akt' => $art === null ? null : [$jetzt, $art], 'seg' => array_slice($seg, -400)];
         $this->WriteAttributeString('Laufband', json_encode($b));
+    }
+
+    /** Wie lange nach dem Abtauen beobachtet wird, ob der Vorlauf ueberschwingt */
+    private const NACHLAUF_SEK = 2400;
+
+    /** Soll-Vorlauf des Heizkreises (Heizkurve), ersatzweise der von der Waermepumpe gewaehlte */
+    private function NachlaufSoll(): ?float
+    {
+        foreach (['T_HK1BerechneteVorlauf', 'B_VorlaufGewaehlt'] as $ident) {
+            if ($this->Hat($ident) && (float) $this->GetValue($ident) > 0) {
+                return (float) $this->GetValue($ident);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ueberschwingen nach dem Abtauen messen (ohne Eingriff): vom Beginn des Abtauens bis 40 min nach dem Ende werden tiefster und
+     * hoechster Vorlauf, Abstand zum Soll, Zeit ueber Soll, Erholzeit, hoechste Drehzahl und Stromaufnahme, Heizstab und Kompressor-Stopp festgehalten.
+     * Warmwasser oder ein neues Abtauen beenden die Beobachtung vorzeitig.
+     */
+    private function NachlaufMerken(): array
+    {
+        if (!$this->Hat('B_VorlaufAktuell')) {
+            return [];
+        }
+        $st = json_decode($this->ReadAttributeString('Nachlauf'), true) ?: [];
+        $ab = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
+        $jetzt = time();
+        $vl = (float) $this->GetValue('B_VorlaufAktuell');
+        $a = $st['akt'] ?? null;
+        $changed = [];
+        // laenger als 30 min keine Meldung (Symcon war aus): Beobachtung verwerfen
+        if ($a !== null && $jetzt - (int) $a['t'] > 1800) {
+            $a = null;
+        }
+        $laeuft = !empty($ab['laeuft']);
+        if ($laeuft && ($a === null || (int) $a['b'] !== (int) ($ab['beginn'] ?? 0))) {
+            if ($a !== null && !empty($a['e'])) {
+                $changed = $this->NachlaufAbschliessen($st, $a, 'abtau');
+            }
+            $a = ['b' => (int) ($ab['beginn'] ?? $jetzt), 'e' => 0, 't' => $jetzt, 'vor' => $vl, 'min' => $vl, 'max' => null, 'ue' => null, 'ueS' => 0, 'erh' => null, 'dz' => 0, 'w' => 0, 'hs' => 0, 'aus' => 0, 'soll' => null];
+        }
+        if ($a === null) {
+            return $changed;
+        }
+        if (!$laeuft && empty($a['e'])) {
+            $a['e'] = $jetzt;
+        }
+        $dt = min(120, max(0, $jetzt - (int) $a['t']));
+        $a['t'] = $jetzt;
+        $a['min'] = min((float) $a['min'], $vl);
+        if (!empty($a['e'])) {
+            $soll = $this->NachlaufSoll();
+            $a['max'] = max((float) ($a['max'] ?? $vl), $vl);
+            if ($soll !== null) {
+                $a['soll'] = $soll;
+                $a['ue'] = max((float) ($a['ue'] ?? -99), $vl - $soll);
+                if ($vl - $soll > 1) {
+                    $a['ueS'] += $dt;
+                }
+                if ($a['erh'] === null && $vl >= $soll - 0.5) {
+                    $a['erh'] = $jetzt - (int) $a['e'];
+                }
+            }
+            if ($this->Hat('B_Kompressordrehzahl')) {
+                $a['dz'] = max((int) $a['dz'], (int) $this->GetValue('B_Kompressordrehzahl'));
+            }
+            if ($this->Hat('B_AktKompressorleistung')) {
+                $a['w'] = max((int) $a['w'], (int) $this->GetValue('B_AktKompressorleistung'));
+            }
+            if ($this->Hat('B_Zusatzheizer') && $this->GetValue('B_Zusatzheizer')) {
+                $a['hs'] = 1;
+            }
+            if ($this->Hat('B_KompressorAktiv') && !$this->GetValue('B_KompressorAktiv')) {
+                $a['aus'] = 1;
+            }
+            $art = $this->LaufArt();
+            if ($art === 'ww') {
+                return array_merge($changed, $this->NachlaufAbschliessen($st, $a, 'ww'));
+            }
+            if ($jetzt - (int) $a['e'] >= self::NACHLAUF_SEK) {
+                return array_merge($changed, $this->NachlaufAbschliessen($st, $a, 'ok'));
+            }
+        }
+        $st['akt'] = $a;
+        $this->WriteAttributeString('Nachlauf', json_encode($st));
+        return $changed;
+    }
+
+    /** Beobachtung in die Liste der letzten 7 Tage uebernehmen; Grund: ok (40 min beobachtet), ww oder abtau (vorzeitig beendet) */
+    private function NachlaufAbschliessen(array $st, array $a, string $grund): array
+    {
+        $liste = array_values(array_filter($st['liste'] ?? [], fn (array $x): bool => (int) $x['e'] > time() - 7 * 86400));
+        $liste[] = [
+            'e'    => (int) $a['e'],
+            'd'    => (int) round(((int) $a['e'] - (int) $a['b']) / 60),
+            'beob' => (int) round(((int) $a['t'] - (int) $a['e']) / 60),
+            'vor'  => round((float) $a['vor'], 1),
+            'min'  => round((float) $a['min'], 1),
+            'max'  => $a['max'] === null ? null : round((float) $a['max'], 1),
+            'soll' => $a['soll'] === null ? null : round((float) $a['soll'], 1),
+            'ue'   => $a['ue'] === null ? null : round((float) $a['ue'], 1),
+            'ueM'  => (int) round((int) $a['ueS'] / 60),
+            'erh'  => $a['erh'] === null ? null : (int) round((int) $a['erh'] / 60),
+            'dz'   => (int) $a['dz'],
+            'w'    => (int) $a['w'],
+            'hs'   => (int) $a['hs'],
+            'aus'  => (int) $a['aus'],
+            'g'    => $grund
+        ];
+        $this->WriteAttributeString('Nachlauf', json_encode(['akt' => null, 'liste' => array_slice($liste, -250)]));
+        if ($a['ue'] !== null && $this->Hat('B_AbtauUeberschwingen')) {
+            $this->SetValue('B_AbtauUeberschwingen', round(max(0, (float) $a['ue']), 1));
+            return ['B_AbtauUeberschwingen'];
+        }
+        return [];
+    }
+
+    private function NachlaufFuerKachel(): array
+    {
+        $st = json_decode($this->ReadAttributeString('Nachlauf'), true) ?: [];
+        return ['akt' => $st['akt'] ?? null, 'liste' => $st['liste'] ?? [], 'fenster' => self::NACHLAUF_SEK];
     }
 
     /** Abtauen laeuft oder ist weniger als 10 min her: Kaeltekreis und Temperaturen sind dann nicht im Gleichgewicht */

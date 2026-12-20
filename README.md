@@ -87,6 +87,8 @@ Die Instanz bringt eine eigene Kachel mit: Übersicht mit Anlagengrafik, Betrieb
 
 Unter der Anlagengrafik zeigt eine __Zeitachse__ die letzten 24 Stunden: wann der Kompressor geheizt, Warmwasser geladen oder gekühlt hat und wann abgetaut wurde, mit Laufzeit, Starts und Abtau-Dauer. Sie wird ab dem Update aufgezeichnet und füllt sich von da an.
 
+__Nach dem Abtauen__ (Ansicht Wärmepumpe): Das Modul misst nach jedem Abtauen 40 Minuten lang, ob der Vorlauf (T0) über das Soll der Heizkurve schießt – mit tiefstem und höchstem Vorlauf, Minuten über Soll, Zeit bis zum Soll, Drehzahl, Heizstab und Kompressor-Stopp. Bis 1,5 K gilt als ruhig, ab 3,5 K als deutlich; in der Zeitachse zeigt ein farbiger Punkt jedes Abtauen. Die letzten 7 Tage werden ausgewertet, die Variable „Überschwingen nach letztem Abtauen“ lässt sich archivieren. Warmwasser oder ein weiteres Abtauen beenden die Messung vorzeitig. Das Modul greift dabei nicht ein.
+
 Ein Tipp auf einen Wert in den Detailansichten öffnet die zugehörige Symcon-Variable (z. B. für Archiv und Diagramm). Schalter, Regler und Auswahlfelder in der Zeile behalten ihre eigene Funktion.
 
 In der Ansicht __Wärmepumpe__ hilft ein Spreizungs-Assistent, die Spreizung TC3/TC0 so einzustellen, dass WP-Kreis (PC0, berechnet) und Heizkreis (PC1) etwa gleich viel fördern – mit Beimischung, Vorschlag in Schritten, erwarteter Wirkung und Übernahme als Entwurf. Änderungen erscheinen im Verlauf der Ersparnis.
