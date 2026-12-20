@@ -1249,15 +1249,19 @@ class BoschHeatpump extends IPSModuleStrict
     private function RaumFuerKachel(): ?array
     {
         $werte = [];
+        $raeume = [];
         foreach ($this->AbgleichRooms() as $r) {
             $id = (int) $r['Variable'];
             $v = IPS_VariableExists($id) ? GetValue($id) : null;
             if (is_numeric($v) && (float) $v > 5 && (float) $v < 35) {
-                $werte[] = (float) $v + (float) ($r['Offset'] ?? 0);
+                $ist = (float) $v + (float) ($r['Offset'] ?? 0);
+                $werte[] = $ist;
+                // einzelne Raeume fuer das Obergeschoss der Anlagengrafik
+                $raeume[] = ['name' => (string) ($r['Name'] ?? ''), 'ist' => round($ist, 1), 'soll' => round($this->RaumSoll($r), 1)];
             }
         }
         if ($werte) {
-            return ['ist' => round(array_sum($werte) / count($werte), 1), 'n' => count($werte), 'quelle' => 'fuehler'];
+            return ['ist' => round(array_sum($werte) / count($werte), 1), 'n' => count($werte), 'quelle' => 'fuehler', 'raeume' => $raeume];
         }
         if ($this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 5) {
             return ['ist' => round((float) $this->GetValue('T_HK1RaumtempRemote'), 1), 'n' => 1, 'quelle' => 'thermostat'];

@@ -213,77 +213,86 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .kk-dot-hi{fill:var(--kh)}.anlage .kk-dot-lo{fill:var(--kl)}
 .anlage .kkn{fill:var(--muted);font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .anlage .kkp{font-size:15px;font-weight:700}
-/* Übersicht: schmal untereinander (Kopf, Steuerung, Grafik, Zeitachse, Bereiche); ab 1000 px Grafik und Bereiche links, Steuerung und Zeitachse rechts */
-.app.ue{max-width:1500px}
+/* Übersicht – ein Baukasten:
+   Karte .panel (Fläche, Rand, Radius 16, Titel innen) · Zeile .z (Text links, Bedienung rechts, Linie dazwischen)
+   · Knopf .knopf (Fläche-2, Radius 10, ohne Rand) · Punkt .punkt (Farbe = Zustand). Abstände 14 px, Akzent nur für die Auswahl. */
+.app.ue{max-width:1500px;gap:14px}
 #ue-kopf,#ue-betrieb,#ue-zeit,#ue-bereiche,.ue-anlage{min-width:0}
-#ue-kopf{display:flex;flex-direction:column;gap:12px}
+#ue-kopf{display:flex;flex-direction:column;gap:14px}
 #ue-betrieb:empty{display:none}
 @media (min-width:1000px){
-  .app.ue{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);grid-template-areas:"kopf kopf" "anlage betrieb" "bereiche zeit";gap:16px 18px;align-items:start}
+  .app.ue{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);grid-template-areas:"kopf kopf" "anlage betrieb" "bereiche zeit";gap:14px;align-items:stretch}
   #ue-kopf{grid-area:kopf} #ue-betrieb{grid-area:betrieb} .ue-anlage{grid-area:anlage} #ue-zeit{grid-area:zeit} #ue-bereiche{grid-area:bereiche}
+  #ue-betrieb > .panel,#ue-zeit > .panel,#ue-bereiche > .panel{height:100%}
 }
-/* Kopf: Status einmal als Pille, daneben wie frisch die Daten sind */
-.brand{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.p-kopf{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px}
+.p-kopf h2{margin:0}
+.knopf{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:10px;border:0;background:var(--surface-2);color:var(--fg);font-weight:600;font-size:13px;white-space:nowrap;transition:background .2s}
+.knopf:hover{background:color-mix(in srgb,var(--fg) 9%,var(--surface-2))}
+.knopf:active{transform:scale(.97)}
+.knopf.gefahr{background:var(--bad);color:#fff}
+.knopf.rund{width:44px;min-height:44px;padding:0;border-radius:50%;font-size:20px;font-weight:500}
+.knoepfe{display:flex;gap:6px;flex:none}
+.punkt{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--pc);box-shadow:0 0 6px color-mix(in srgb,var(--pc) 60%,transparent)}
+.zeilen{display:flex;flex-direction:column}
+.zeilen > * + *{border-top:1px solid var(--line)}
+.z{display:flex;align-items:center;gap:12px;padding:12px 0;min-height:44px}
+.zeilen > .z:first-child{padding-top:0}.zeilen > .z:last-child{padding-bottom:0}
+.z-t{flex:1 1 170px;min-width:0}
+.z:has(.knoepfe){flex-wrap:wrap} .z .knoepfe{margin-left:auto}
+.z-t > b{display:block;font-size:14px;font-weight:600}
+.z-t > span{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+/* Kopf: Titel, darunter Status und Datenfrische in einer Zeile */
+.brand{display:flex;flex-direction:column;gap:8px}
 h1.t{margin:0}
-.status{--sc:153,160,178;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-weight:600;font-size:13.5px;background:rgba(var(--sc),.14);border:1px solid rgba(var(--sc),.45);font-variant-numeric:tabular-nums}
+.brand .s{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.status{--sc:153,160,178;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-weight:600;font-size:13.5px;color:var(--fg);background:rgba(var(--sc),.14);border:1px solid rgba(var(--sc),.42);font-variant-numeric:tabular-nums}
 .status i{width:9px;height:9px;border-radius:50%;background:rgb(var(--sc));box-shadow:0 0 8px rgba(var(--sc),.8)}
-.frisch{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);white-space:nowrap}
-.frisch i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.frisch.live i{background:var(--ok)} .frisch.alt{color:var(--bad)} .frisch.alt i{background:var(--bad)}
-/* Hinweise und Empfehlungen als Banner – nur wenn es etwas gibt */
-.banner{display:flex;flex-direction:column;gap:8px}
-.banner .hinweis{flex-wrap:wrap} .banner .hinweis > span{flex:1 1 220px;color:var(--fg)}
-.banner .hinweis .chip{margin-left:auto}
-.chip.warnk{background:var(--bad);color:#fff;border-color:transparent}
-/* Kennzahlen: die vier Antworten */
-.kzs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.kz{display:flex;flex-direction:column;gap:1px;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-width:0;transition:border-color .2s}
-.kz:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.kz-l{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.frisch{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}
+/* Meldungen: eine Karte, Rand in der Farbe der wichtigsten Meldung */
+.meldungen{border-color:color-mix(in srgb,var(--mc) 45%,var(--line));background:color-mix(in srgb,var(--mc) 6%,var(--surface));padding:12px 16px}
+.meldungen .z{flex-wrap:wrap}
+/* Kennzahlen: gleiche Karte, Titel wie jede Karte */
+.kzs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kz{display:flex;flex-direction:column;gap:2px;text-align:left;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);min-width:0;transition:border-color .2s}
+.kz:hover,.bk:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.kz .label{margin-bottom:2px}
 .kz-w{font-family:var(--fd);font-size:30px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kz-m{font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-@media (max-width:700px){ .kzs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .kz{padding:10px 12px} .kz-w{font-size:25px} }
+@media (max-width:700px){ .kzs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .kz{padding:12px 14px} .kz-w{font-size:25px} }
 /* Steuerung */
-.karte-s{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
-.seg-zeile{display:flex;gap:8px;align-items:stretch}
-.seg{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.seg-zeile{display:block}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:3px;border-radius:12px;background:var(--surface-2)}
 .seg button{min-height:42px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:600}
+.seg button:hover{color:var(--fg)}
 .seg button.an{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.aus-k{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);font-weight:600}
-.aus-k.an{border-color:var(--bad);color:var(--bad)}
-.karte-s .stell{border-radius:12px}
-.schalt{display:flex;align-items:center;gap:12px;min-height:44px}
-.schalt > div{flex:1;min-width:0} .schalt > div > b{display:block;font-size:14px} .schalt > div > span{font-size:12.5px;color:var(--muted)}
-.schnell{min-height:46px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dhw) 45%,var(--line));background:color-mix(in srgb,var(--dhw) 10%,transparent);color:color-mix(in srgb,var(--dhw) 70%,var(--fg));font-weight:700}
-.schnell.an{background:var(--dhw);color:#06182b}
-/* Grafik: auf dem Handy einklappbar */
-.gr-kopf{display:none}
+.seg button.an.aus{background:var(--bad);color:#fff}
+.stepper{display:flex;align-items:center;gap:4px;flex:none}
+.stepper output{min-width:86px;text-align:center;font-family:var(--fd);font-weight:700;font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Grafik in der Karte, auf dem Handy einklappbar */
+.ue .anlage{border:0;background:none;padding:0;flex:1;align-items:center}
+.gr-knopf{display:none}
 @media (max-width:600px){
-  .ue-anlage > .gr-label{display:none}
-  .gr-kopf{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left}
-  .gr-kopf .gr-zu,.gr-kopf .gr-auf{margin-left:auto;font-size:13px;color:var(--muted)}
-  .gr-kopf .gr-auf,.ue-anlage.offen .gr-kopf .gr-zu{display:none} .ue-anlage.offen .gr-kopf .gr-auf{display:inline}
+  .gr-knopf{display:inline-flex}
+  .gr-knopf .gr-auf,.ue-anlage.offen .gr-knopf .gr-zu{display:none} .ue-anlage.offen .gr-knopf .gr-auf{display:inline}
   .ue-anlage:not(.offen) .anlage{display:none}
+  .ue-anlage:not(.offen){padding-bottom:14px}
 }
 /* Kaeltekreis-Messwerte nur, wenn die Grafik breit genug ist */
 @media (max-width:999.98px){ .anlage #sUnit .kk{display:none} }
-/* Zeitachse als Karte */
-#ue-zeit > .sec{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
 .tl i.nl.s1{border:0;border-radius:0;width:13px;height:12px;margin:-7px 0 0 -6.5px;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .tl i.nl.s2{border-radius:2px}
-/* Bereiche: alle Ziele sichtbar (die Grafik bleibt Abkuerzung) */
+/* Bereiche: Zellen in Fläche-2 wie die Knöpfe; schmal als Zeilen wie die Steuerung */
 .bks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.bk{display:flex;align-items:center;gap:8px;min-height:56px;padding:8px 14px;text-align:left;border-radius:12px;border:1px solid var(--line);background:var(--surface);min-width:0;transition:border-color .2s}
-.bk > span{flex:1;min-width:0} .bk b{display:block;font-size:14px}
-.bk > span > span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bk i{font-style:normal;color:var(--muted);font-size:18px}
-.bk:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.bk.info{border-color:color-mix(in srgb,var(--lock) 45%,var(--line))} .bk.info > span > span{color:var(--lock)}
-.bk.warn{border-color:color-mix(in srgb,var(--warn) 50%,var(--line))} .bk.warn > span > span{color:var(--warn)}
+.bk{display:flex;align-items:center;gap:8px;min-height:58px;padding:8px 12px 8px 14px;text-align:left;border-radius:12px;border:1px solid transparent;background:var(--surface-2);min-width:0;transition:border-color .2s}
+.bk .z-t > span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.bk .z-t > span .punkt{margin-right:6px;vertical-align:1px}
+.bk > i{font-style:normal;color:var(--muted);font-size:18px}
 @media (max-width:700px){
-  .bks{grid-template-columns:1fr;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .bk{border-radius:0;border:0;border-top:1px solid var(--line);min-height:50px} .bk:first-child{border-top:0}
-  .bk.info,.bk.warn{border-color:var(--line)}
+  .bks{grid-template-columns:1fr;gap:0}
+  .bk{background:none;border:0;border-radius:0;padding:10px 0;min-height:52px}
+  .bk + .bk{border-top:1px solid var(--line)} .bk:first-child{padding-top:0} .bk:last-child{padding-bottom:0}
 }
 .anlage{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 10px;display:flex;justify-content:center}
 .anlage svg{width:100%;max-height:460px;display:block}
@@ -297,6 +306,19 @@ h1.t{margin:0}
 .anlage .big{font-family:var(--fd);font-size:30px;font-weight:700;letter-spacing:-.01em}
 .anlage .tag{font-size:9.5px;font-weight:700;letter-spacing:.08em}
 .anlage .boden{stroke:var(--line)}
+.anlage .decke{stroke:var(--line);stroke-width:1.2}
+.anlage .raumv{font-size:24px}
+.anlage .aussenv{font-size:22px}
+.anlage .lbl.soll{letter-spacing:.04em;text-transform:none;font-weight:600;font-size:10px}
+.anlage .lbl.leer{fill:var(--faint)}
+.anlage .zimmer{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.anlage .zimmer.kalt{fill:color-mix(in srgb,var(--dhw) 14%,var(--surface));stroke:color-mix(in srgb,var(--dhw) 50%,var(--line))}
+.anlage .zimmer.warm{fill:color-mix(in srgb,var(--heat) 14%,var(--surface));stroke:color-mix(in srgb,var(--heat) 50%,var(--line))}
+.anlage .zn{fill:var(--muted);font-size:9px;font-weight:600}
+.anlage .zimmer.kalt + .zn ~ .zd{fill:var(--dhw)} .anlage .zimmer.warm + .zn ~ .zd{fill:var(--heat)}
+.anlage .zd{font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
+.anlage .zv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+#sRaumG,#sRaeume,#sAussen{cursor:pointer}
 .anlage .wall{fill:var(--surface-2);fill-opacity:.5;stroke:var(--line);stroke-width:1.2}
 .anlage .fuss{fill:var(--line)}
 .anlage .unit,.anlage .tank{fill:var(--surface-2);stroke:var(--line);stroke-width:1.2}
@@ -417,6 +439,10 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage .val.gross{font-size:20px}
   .anlage .tankv{font-size:20px}
   .anlage .big{font-size:42px}
+  .anlage .raumv,.anlage .aussenv{font-size:32px}
+  .anlage .lbl.soll,.anlage .lbl.leer,.anlage .zd{display:none}
+  .anlage .zn{font-size:12.5px} .anlage .zv{font-size:17px}
+  .anlage svg .zn{transform:translateY(-1px)} .anlage svg .zv{transform:translateY(3px)}
   .anlage #sUnit .lbl{font-size:16.5px}
   .anlage #sUnit .kkp{font-size:23.5px}
   .anlage #sKkD{display:none}
@@ -687,26 +713,33 @@ function daten() {
 }
 const dauerText = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' + (m % 60 && m < 600 ? ' ' + (m % 60) + ' min' : '') : Math.floor(m / 1440) + (m < 2880 ? ' Tag' : ' Tagen'); };
 
+/* ---- Uebersicht: ein Baukasten fuer alles ----
+   Karte (.panel: Flaeche, Rand, 16 px Radius, Titel innen) · Zeile (.z: Text links, Bedienung rechts, Trennlinie dazwischen)
+   · Knopf (.knopf: Flaeche-2, ohne Rand) · Punkt (.punkt: Farbe = Zustand). Farbe nur fuer Zustand, Akzent nur fuer die Auswahl. */
+const PUNKT = {bad: 'var(--bad)', warn: 'var(--warn)', info: 'var(--lock)', ok: 'var(--ok)', aus: 'var(--faint)'};
+const punkt = c => `<i class="punkt" style="--pc:${PUNKT[c] || PUNKT.aus}" aria-hidden="true"></i>`;
+const zeileZ = (titel, text, rechts = '', vorne = '') => `<div class="z">${vorne}<div class="z-t"><b>${titel}</b>${text ? `<span>${text}</span>` : ''}</div>${rechts}</div>`;
+const panel = (titel, inhalt, rechts = '', cls = '') => `<section class="panel ${cls}"><div class="p-kopf"><h2 class="label">${titel}</h2>${rechts}</div>${inhalt}</section>`;
+
 function kopf(m) {
   const d = daten(), comp = on('B_KompressorAktiv'), abtau = m.k === 'frost';
   const leistung = comp && !abtau && has('B_Kompressorleistung') ? ' · ' + fmt('B_Kompressorleistung') + (has('B_Kompressordrehzahl') ? ' · ' + fmt('B_Kompressordrehzahl') : '') : '';
-  const status = d.alt ? 'Keine aktuellen Daten' : m.t === 'Bereit' ? (comp ? 'Kompressor läuft' : 'Bereit · Kompressor aus') : m.t + leistung;
+  const status = d.alt ? 'Stand unbekannt' : m.t === 'Bereit' ? (comp ? 'Kompressor läuft' : 'Bereit · Kompressor aus') : m.t + leistung;
   const farbe = d.alt ? '' : GLOW[m.k];
   return `<div class="top" style="${glowStyle(farbe, farbe ? 1 : 0)}">
     <div class="brand"><h1 class="t">Wärmepumpe</h1>
-      <span class="status" style="${farbe ? '--sc:' + farbe : ''}"><i></i>${esc(status)}</span></div>
-    <div class="kopf-r"><span class="frisch ${d.alt ? 'alt' : d.alter !== null && d.alter < 90 ? 'live' : ''}"><i></i>${esc(d.text)}</span>${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}</div>
+      <div class="s"><span class="status" style="${farbe ? '--sc:' + farbe : ''}"><i></i>${esc(status)}</span><span class="frisch">${punkt(d.alt ? 'bad' : d.alter !== null && d.alter < 90 ? 'ok' : 'aus')}${esc(d.text)}</span></div></div>
+    ${klein() ? `<div class="kopf-r"><button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button></div>` : ''}
   </div>`;
 }
 
-/* ---- Uebersicht: Antworten oben, Bedienung rechts, Grafik als Wegweiser, alle Bereiche sichtbar ---- */
 let ausFrage = false, grafikAuf = false;
 try { grafikAuf = localStorage.getItem('bhpGrafik') === '1'; } catch (e) {}
-function banner() {
+// Meldungen: eine Karte mit einer Zeile je Meldung – nur wenn es etwas gibt
+function meldungen() {
   const d = daten(), b = [];
   if (d.alt) b.push(['bad', 'Keine neuen Daten von EMS-ESP', 'seit ' + new Date(d.t * 1000).toLocaleString('de-DE', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) + ' · Werte können veraltet sein, MQTT-Verbindung prüfen', '']);
   const h = hinweise(), sp = V.__sp;
-  // Bis zu zwei Hinweise direkt, der Rest hinter "weitere"
   h.slice(0, 2).forEach(([c, t, w]) => b.push([c, t, w, 'hi']));
   if (h.length > 2) b.push(['info', (h.length - 2) + ' weitere ' + (h.length - 2 === 1 ? 'Hinweis' : 'Hinweise'), '', 'hi']);
   const ab = V.__ab;
@@ -715,59 +748,67 @@ function banner() {
     if (k || n) b.push(['info', 'Empfehlung aus dem Abgleich', k ? (k.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') + (n ? ' · ' + n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln' : '') : n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln', 'ab']);
   }
   if (sp && sp.preise && (sp.preisWarnungen || []).length) b.push(['warn', 'Ersparnis: Preis prüfen', 'Einheit des Preises unplausibel', 'sp']);
-  return b.length ? `<div class="banner">${b.map(([c, t, w, z]) => `<div class="hinweis ${c}"><b>${esc(t)}</b>${w ? `<span>${esc(w)}</span>` : ''}${z ? `<button class="chip" data-geh="${z}">Ansehen</button>` : ''}</div>`).join('')}</div>` : '';
+  if (!b.length) return '';
+  const schwer = b.some(x => x[0] === 'bad') ? 'bad' : b.some(x => x[0] === 'warn') ? 'warn' : 'info';
+  return `<section class="panel meldungen" style="--mc:${PUNKT[schwer]}"><div class="zeilen">${b.map(([c, t, w, z]) => zeileZ(esc(t), esc(w), z ? `<button class="knopf" data-geh="${z}">Ansehen</button>` : '', punkt(c))).join('')}</div></section>`;
 }
 function kennzahlKachel(ziel, label, wert, meta) {
-  return `<button class="kz" data-geh="${ziel}"><span class="kz-l">${label}</span><span class="kz-w">${wert}</span><span class="kz-m">${meta}</span></button>`;
+  return `<button class="kz" data-geh="${ziel}"><span class="label">${label}</span><span class="kz-w">${wert}</span><span class="kz-m">${meta}</span></button>`;
 }
 function kennzahlen4() {
   const k = kennzahlen(), r = raumIst(), wm = wwModus(), az = k.copStunde ?? k.copJetzt;
   const raum = r ? kennzahlKachel('hk', 'Raum', esc(num(r.ist, 1) + ' °C'), esc((has(ROOM) ? 'Soll ' + fmt(ROOM) + ' · ' : '') + (r.quelle === 'fuehler' ? (r.n > 1 ? 'Mittel aus ' + r.n + ' Räumen' : 'Raumfühler') : 'am Thermostat')))
     : kennzahlKachel('hk', 'Raum-Soll', esc(fmt(ROOM)), 'kein Raumfühler · im Abgleich eintragen');
   const wwLaedt = on('B_WWKLaden') || on('B_WarmwasserAktiv');
-  const ww = kennzahlKachel('ww', 'Warmwasser', esc(fmt('B_WWKInternTemp')), esc(wwLaedt ? 'lädt gerade' : wm && wm.start !== undefined ? wm.name + ' · lädt unter ' + num(wm.start, 0) + ' °C' : 'Speicher'));
+  const ww = kennzahlKachel('ww', 'Warmwasser', esc(fmt('B_WWKInternTemp')), esc(wwLaedt ? 'lädt gerade' : wm && wm.start !== undefined ? wm.name + ' · lädt unter ' + num(wm.start, 0) + ' °C' : 'im Speicher'));
   const abt = val('B_AbtauHeute'), vor = abtauVor();
   const au = kennzahlKachel('au', 'Außen', esc(fmt('B_Aussentemperatur')), esc(abt !== undefined ? abt + '× abgetaut seit 0 Uhr' + (vor ? ' · zuletzt ' + vor : '') : has('T_GedaempfteAussen') ? 'gedämpft ' + fmt('T_GedaempfteAussen') : ''));
   const ef = kennzahlKachel('ef', 'Arbeitszahl', az !== null ? esc(num(az, 1)) : has('B_COP') ? esc(num(val('B_COP') || 0, 2)) : '–',
     esc(az !== null ? (k.copStunde !== null ? 'letzte Stunde' : 'jetzt') + (has('B_COP') ? ' · seit Start ' + num(val('B_COP') || 0, 2) : '') : 'seit Inbetriebnahme'));
   return `<div class="kzs">${raum}${ww}${au}${ef}</div>`;
 }
-function steuerung(m) {
+function steuerung() {
   const bm = 'T_HK1Betriebsart', e = has(bm) && prof(bm).e ? prof(bm).e : [];
   const aus = e.find(x => /^(aus|off)$/i.test(String(x[1]).trim())), rest = e.filter(x => x !== aus), ist = val(bm), istAus = aus && ist === aus[0];
-  let modi = '';
+  const z = [];
   if (e.length) {
-    modi = `<div class="seg-zeile"><div class="seg" role="group" aria-label="Betriebsart Heizkreis 1">${rest.map(x => `<button class="${x[0] === ist ? 'an' : ''}" data-chip="${bm}" data-v="${x[0]}" aria-pressed="${x[0] === ist}">${esc(x[1])}</button>`).join('')}</div>${aus ? `<button class="aus-k ${istAus ? 'an' : ''}" data-act="ausFrage" aria-pressed="${!!istAus}">${istAus ? 'Aus' : 'Aus …'}</button>` : ''}</div>`;
-    if (istAus) modi += `<div class="hinweis warn"><b>Heizkreis 1 ist aus</b><span>Zum Einschalten Manuell oder Auto wählen.</span></div>`;
-    else if (ausFrage && aus) modi += `<div class="hinweis warn"><b>Heizkreis 1 ausschalten?</b><span>Die Räume werden dann nicht mehr beheizt.</span><button class="chip warnk" data-chip="${bm}" data-v="${aus[0]}">Ausschalten</button><button class="chip" data-act="ausFrage">Abbrechen</button></div>`;
+    z.push(`<div class="z seg-zeile"><div class="seg" role="group" aria-label="Betriebsart Heizkreis 1">${rest.map(x => `<button class="${x[0] === ist ? 'an' : ''}" data-chip="${bm}" data-v="${x[0]}" aria-pressed="${x[0] === ist}">${esc(x[1])}</button>`).join('')}${aus ? `<button class="${istAus ? 'an aus' : ''}" data-act="ausFrage" aria-pressed="${!!istAus}">${istAus ? 'Aus' : 'Aus …'}</button>` : ''}</div></div>`);
+    if (istAus) z.push(zeileZ('Heizkreis 1 ist aus', 'Zum Einschalten Manuell oder Auto wählen', '', punkt('warn')));
+    else if (ausFrage && aus) z.push(zeileZ('Heizkreis 1 ausschalten?', 'Die Räume werden dann nicht mehr beheizt', `<span class="knoepfe"><button class="knopf" data-act="ausFrage">Abbrechen</button><button class="knopf gefahr" data-chip="${bm}" data-v="${aus[0]}">Ausschalten</button></span>`, punkt('warn')));
   }
   const r = raumIst();
-  const soll = has(ROOM) && M[ROOM].w ? stellen(ROOM, 'Raum-Soll', 15, 26, .5, r ? 'jetzt ' + num(r.ist, 1) + ' °C' : 'darauf regelt die Heizung') : '';
-  const weg = has('T_Abwesend') && M.T_Abwesend.w ? `<div class="schalt"><div><b>Abwesend</b><span>Heizung und Warmwasser nach den Abwesenheits-Einstellungen</span></div>${steuer('T_Abwesend')}</div>` : '';
-  const ladung = has('B_WWKEinmalladung') && M.B_WWKEinmalladung.w ? `<button class="schnell ${on('B_WWKEinmalladung') ? 'an' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">${on('B_WWKEinmalladung') ? 'Einmalladung läuft · abbrechen' : 'Warmwasser einmal laden'}</button>` : '';
-  const inhalt = modi + soll + weg + ladung;
-  return inhalt ? `<div class="karte-s"><div class="label">Steuerung${has(bm) ? ' · Heizkreis 1' : ''}</div>${inhalt}</div>` : '';
+  if (has(ROOM) && M[ROOM].w) {
+    const a = `data-step="${ROOM}" data-s="0.5" data-min="15" data-max="26"`, v = val(ROOM);
+    z.push(zeileZ('Raum-Soll', r ? 'jetzt ' + esc(num(r.ist, 1)) + ' °C' : 'darauf regelt die Heizung',
+      `<span class="stepper"><button class="knopf rund" ${a} data-d="-1" aria-label="Raum-Soll verringern">−</button><output>${Number.isFinite(Number(v)) ? num(v, 1) + ' °C' : '–'}</output><button class="knopf rund" ${a} data-d="1" aria-label="Raum-Soll erhöhen">+</button></span>`));
+  }
+  if (has('T_Abwesend') && M.T_Abwesend.w) z.push(zeileZ('Abwesend', 'nach den Abwesenheits-Einstellungen', steuer('T_Abwesend')));
+  if (has('B_WWKEinmalladung') && M.B_WWKEinmalladung.w) {
+    const l = on('B_WWKEinmalladung');
+    z.push(zeileZ('Warmwasser einmal laden', l ? 'Ladung läuft' : 'unabhängig vom Zeitprogramm', `<button class="knopf" data-chip="B_WWKEinmalladung" data-v="${l ? 0 : 1}">${l ? 'Abbrechen' : 'Laden'}</button>`, l ? punkt('info') : ''));
+  }
+  return z.length ? panel('Steuerung' + (e.length ? ' · Heizkreis 1' : ''), `<div class="zeilen">${z.join('')}</div>`) : '';
 }
 function bereich(id, name, meta, ton = '') {
-  return `<button class="bk ${ton}" data-geh="${id}"><span><b>${esc(name)}</b><span>${meta}</span></span><i aria-hidden="true">›</i></button>`;
+  return `<button class="bk" data-geh="${id}"><span class="z-t"><b>${esc(name)}</b><span>${ton ? punkt(ton) : ''}${meta}</span></span><i aria-hidden="true">›</i></button>`;
 }
 function bereiche() {
   const h = hinweise(), schwer = h.some(x => x[0] !== 'info'), wm = wwModus(), comp = on('B_KompressorAktiv');
   const l = [
     bereich('hk', 'Heizkreis 1', has('T_HK1BerechneteVorlauf') ? 'Soll-Vorlauf ' + esc(fmt('T_HK1BerechneteVorlauf')) : esc(fmt('B_VorlaufAktuell')) + ' Vorlauf'),
     bereich('ww', 'Warmwasser', wm ? esc(wm.name) + ' · Start und Stopp' : 'Modus und Zeiten'),
-    bereich('wp', 'Wärmepumpe', comp ? 'Kompressor ' + esc(fmt('B_Kompressorleistung')) : 'Kompressor aus · Abtauen'),
+    bereich('wp', 'Wärmepumpe', comp ? 'Kompressor ' + esc(fmt('B_Kompressorleistung')) : 'Kompressor aus'),
     hkBereich(), abBereich(), spBereich(),
     bereich('ef', 'Effizienz', 'Wärme und Strom'),
-    bereich('hi', 'Hinweise', h.length ? h.length + (h.length === 1 ? ' Hinweis' : ' Hinweise') : 'alles in Ordnung', h.length ? (schwer ? 'warn' : 'info') : ''),
+    bereich('hi', 'Hinweise', h.length ? h.length + (h.length === 1 ? ' Hinweis' : ' Hinweise') : 'alles in Ordnung', h.length ? (schwer ? 'warn' : 'info') : 'ok'),
     bereich('alle', 'Alle Werte', Object.keys(M).length + ' Variablen')
   ].filter(Boolean);
-  return `<div class="sec"><div class="label">Bereiche</div><div class="bks">${l.join('')}</div></div>`;
+  return panel('Bereiche', `<div class="bks">${l.join('')}</div>`);
 }
 
 function uebersicht() {
   const m = modus();
-  return {kopf: kopf(m) + banner() + kennzahlen4(), betrieb: steuerung(m), zeit: zeitachse(), bereiche: bereiche()};
+  return {kopf: kopf(m) + meldungen() + kennzahlen4(), betrieb: steuerung(), zeit: zeitachse(), bereiche: bereiche()};
 }
 
 /* ---- Nach dem Abtauen: Ueberschwingen des Vorlaufs (nur gemessen, kein Eingriff) ---- */
@@ -801,7 +842,7 @@ function zeitachse() {
   const band = V.__band || {}, jetzt = Date.now() / 1000, von = jetzt - 86400;
   const seg = (Array.isArray(band.seg) ? band.seg : []).filter(x => Array.isArray(x) && x[1] > von && LAUF[x[2]]).map(x => [Math.max(x[0], von), x[1], x[2], false]);
   if (Array.isArray(band.akt) && LAUF[band.akt[1]] && band.akt[0] > 0) seg.push([Math.max(band.akt[0], von), jetzt, band.akt[1], true]);
-  if (!seg.length) return `<div class="sec"><div class="label">Letzte 24 Stunden</div><div class="tl-leer">Noch keine Laufzeiten aufgezeichnet – die Zeitachse füllt sich ab jetzt.</div></div>`;
+  if (!seg.length) return `<section class="panel zeit"><div class="p-kopf"><h2 class="label">Letzte 24 Stunden</h2></div><div class="tl-leer">Noch keine Laufzeiten aufgezeichnet – die Zeitachse füllt sich ab jetzt.</div></section>`;
   const pz = t => Math.min(100, Math.max(0, (t - von) / 864)).toFixed(2) + '%';
   const uhr = t => new Date(t * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
   const dauer = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; };
@@ -810,11 +851,11 @@ function zeitachse() {
   const summe = l => l.reduce((a, x) => a + x[1] - x[0], 0);
   const ww = kompr.filter(x => x[2] === 'ww').length;
   const marken = []; for (let t = Math.ceil(von / 21600) * 21600; t < jetzt; t += 21600) if (t - von > 9000 && jetzt - t > 9000) marken.push(t);
-  return `<div class="sec"><div class="label">Letzte 24 Stunden</div>
+  return `<section class="panel zeit"><div class="p-kopf"><h2 class="label">Letzte 24 Stunden</h2></div>
     <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${kompr.length} Starts${ww ? ` · ${ww}× Warmwasser` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
     <div class="tl-z"><span>Abtauen<small>${abt.length}× in 24 h · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl s${nlStufe(x)}" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
     <div class="tl-z achse"><span></span><div class="tl-achse"><span style="left:0">${uhr(von)}</span>${marken.map(t => `<span style="left:${pz(t)}">${uhr(t)}</span>`).join('')}<span style="left:100%">jetzt</span></div></div>
-    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? `<span class="tl-nl">Nach dem Abtauen: ${NL_STUFE.map((z, i) => `<b style="color:rgb(${z[1]})">${NL_FORM[i]}</b> ${z[0]}`).join(' ')}</span>` : ''}</div></div>`;
+    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? `<span class="tl-nl">Nach dem Abtauen: ${NL_STUFE.map((z, i) => `<b style="color:rgb(${z[1]})">${NL_FORM[i]}</b> ${z[0]}`).join(' ')}</span>` : ''}</div></section>`;
 }
 
 let nlWahl = null;
@@ -962,7 +1003,7 @@ function aussengeraet() {
 }
 // Grafik zeigt nur Werte mit einem Ort in der Anlage; Raum, Außen, Abtauen und Arbeitszahl stehen in den Kennzahlen darueber.
 // Auf dem Handy eingeklappt (Werte stehen ohnehin oben), aufklappbar; die Wahl merkt sich das Geraet.
-const SZENE = `<div class="sec ue-anlage"><div class="label gr-label">Anlage</div><button class="gr-kopf" data-act="grafik" aria-expanded="false"><span class="label">Anlage</span><span class="gr-zu">Grafik zeigen ▾</span><span class="gr-auf">Grafik ausblenden ▴</span></button><div class="anlage" id="anlage">
+const SZENE = `<section class="panel ue-anlage"><div class="p-kopf"><h2 class="label">Anlage</h2><button class="knopf gr-knopf" data-act="grafik" aria-expanded="false"><span class="gr-zu">Zeigen</span><span class="gr-auf">Ausblenden</span></button></div><div class="anlage" id="anlage">
   <svg viewBox="36 6 648 334" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs>
       <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
@@ -977,6 +1018,15 @@ const SZENE = `<div class="sec ue-anlage"><div class="label gr-label">Anlage</di
     <g transform="translate(80 0)">
     <path class="wall" d="M186 64 L392 -24 L598 64"/>
     <rect class="wall" x="196" y="58" width="392" height="232" rx="4"/>
+    <!-- Giebel: Raumtemperatur (Mittel der Raumfuehler oder Thermostat) -->
+    <g id="sRaumG" data-geh="hk"><title>Heizkreis 1 öffnen</title>
+      <text class="lbl" x="392" y="12" text-anchor="middle" id="sRaumL">Raum</text>
+      <text class="big raumv" x="392" y="38" text-anchor="middle" id="sRaumV">–</text>
+      <text class="lbl soll" x="392" y="52" text-anchor="middle" id="sRaumS"></text>
+    </g>
+    <!-- Obergeschoss: die Raeume aus dem Abgleich -->
+    <line class="decke" x1="196" y1="158" x2="486" y2="158"/>
+    <g id="sRaeume" data-geh="ab"><title>Abgleich öffnen</title></g>
     <path class="pipe" id="sWWPipe" d="M226 232 V186 H500"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
@@ -1028,17 +1078,52 @@ const SZENE = `<div class="sec ue-anlage"><div class="label gr-label">Anlage</di
     <text x="536" y="206" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
     <text x="536" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
     </g>
+    <!-- Außen: Temperatur über dem Außengerät -->
+    <g id="sAussen" data-geh="au"><title>Außen öffnen</title>
+      <text class="lbl" x="148" y="44" text-anchor="middle">Außen</text>
+      <text class="big aussenv" x="148" y="74" text-anchor="middle" data-sv="B_Aussentemperatur">–</text>
+      <text class="lbl soll" x="148" y="90" text-anchor="middle" id="sAbtauL"></text>
+    </g>
     <!-- Außengerät mit Kältekreis (antippen öffnet „Wärmepumpe“) -->
     ${aussengeraet()}
     </g>
-  </svg></div></div>`;
+  </svg></div></section>`;
 
+// Haus: Giebel mit Raum-Ist, Obergeschoss mit je einem Zimmer pro Raumfühler (Farbe = Abweichung vom Soll)
+function hausAktualisieren(s) {
+  const r = raumIst(), q = id => s.querySelector(id);
+  const raeume = r && Array.isArray(r.raeume) ? r.raeume : [];
+  const setT = (id, t) => { const e = q(id); if (e && e.textContent !== t) e.textContent = t; };
+  setT('#sRaumL', r ? (r.quelle === 'fuehler' ? (r.n > 1 ? 'Raum · Ø ' + r.n + ' Räume' : 'Raum') : 'Raum · Thermostat') : 'Raum-Soll');
+  setT('#sRaumV', r ? num(r.ist, 1) + ' °C' : fmt(ROOM));
+  setT('#sRaumS', r && has(ROOM) ? 'Soll ' + fmt(ROOM) : '');
+  const abt = val('B_AbtauHeute');
+  setT('#sAbtauL', abt !== undefined ? abt + '× abgetaut heute' : '');
+  const ton = x => x.soll > 5 ? (x.ist - x.soll < -0.5 ? 'kalt' : x.ist - x.soll > 0.7 ? 'warm' : '') : '';
+  const kurz = t => t.length > 12 ? t.slice(0, 11) + '…' : t;
+  let html;
+  if (!raeume.length) {
+    html = `<text class="lbl leer" x="341" y="104" text-anchor="middle">${r && r.quelle === 'thermostat' ? 'Raumtemperatur vom Thermostat' : 'Keine Raumfühler'}</text>
+      <text class="lbl soll" x="341" y="120" text-anchor="middle">Raumfühler im Abgleich eintragen ›</text>`;
+  } else {
+    const max = 6, zeig = raeume.length > max ? raeume.slice(0, max - 1) : raeume, rest = raeume.length - zeig.length;
+    const n = zeig.length + (rest ? 1 : 0), spalten = Math.min(3, n), zeilen = Math.ceil(n / 3);
+    const w = 86, h = 36, gx = 7, gy = 8, x0 = 341 - (spalten * w + (spalten - 1) * gx) / 2, y0 = zeilen === 1 ? 90 : 70;
+    const zelle = (i, inhalt, cls = '') => { const x = x0 + (i % 3) * (w + gx), y = y0 + Math.floor(i / 3) * (h + gy);
+      return `<g transform="translate(${x.toFixed(1)} ${y})"><rect class="zimmer ${cls}" width="${w}" height="${h}" rx="7"/>${inhalt}</g>`; };
+    html = zeig.map((x, i) => zelle(i, `<text class="zn" x="9" y="14">${esc(kurz(x.name || 'Raum ' + (i + 1)))}</text><text class="zv" x="9" y="29">${num(x.ist, 1)} °C</text>${ton(x) ? `<text class="zd" x="${w - 8}" y="29" text-anchor="end">${(x.ist > x.soll ? '+' : '−') + num(Math.abs(x.ist - x.soll), 1)}</text>` : ''}`, ton(x))).join('')
+      + (rest ? zelle(zeig.length, `<text class="zn" x="9" y="14">weitere</text><text class="zv" x="9" y="29">+${rest}</text>`) : '');
+  }
+  const g = q('#sRaeume');
+  if (g && g.dataset.h !== html) { g.dataset.h = html; g.innerHTML = '<title>Abgleich öffnen</title>' + html; }
+}
 function szeneAktualisieren() {
   const s = document.getElementById('anlage'); if (!s) return;
   const q = sel => s.querySelector(sel), comp = on('B_KompressorAktiv');
   // Veraltete Daten: Grafik steht still, damit sie nicht "laeuft" vortaeuscht
   document.documentElement.classList.toggle('still', (INIT && INIT.anim === false) || daten().alt);
   grafikZustand();
+  hausAktualisieren(s);
   s.querySelectorAll('[data-sv]').forEach(t => { const w = fmt(t.dataset.sv); if (t.textContent !== w) t.textContent = w; });
   q('#sUnit').classList.toggle('spin', comp);
   q('#sLed').classList.toggle('an', comp);
@@ -1083,7 +1168,7 @@ function szeneAktualisieren() {
 function grafikZustand() {
   const g = document.querySelector('.ue-anlage'); if (!g) return;
   g.classList.toggle('offen', grafikAuf);
-  const k = g.querySelector('.gr-kopf'); if (k) k.setAttribute('aria-expanded', String(grafikAuf));
+  const k = g.querySelector('.gr-knopf'); if (k) k.setAttribute('aria-expanded', String(grafikAuf));
 }
 
 function rahmen(titel, unter, inhalt) {
