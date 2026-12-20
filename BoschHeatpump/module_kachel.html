@@ -73,7 +73,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rcard.on .rc-meta{color:var(--fg);opacity:.85}
 .rc-meta.gross{font-size:20px;font-weight:600;color:var(--fg);opacity:1;letter-spacing:-.01em}
 .rc-icons{position:absolute;left:10px;bottom:9px;display:flex;gap:6px;align-items:center;font-size:12px}
-.rc-more{position:absolute;right:10px;bottom:7px;color:var(--faint);font-size:16px}
+.rc-more{position:absolute;right:10px;bottom:7px;color:var(--muted);font-size:16px}
 .probl{color:var(--warn);font-weight:700}
 .bad{color:var(--bad)}
 .lockic{display:inline-flex;align-items:center;gap:3px;color:var(--lock);font-weight:600}
@@ -151,7 +151,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 @media (max-width:520px){ .nl-tab .nl-vor{display:none} .nl-tab td:first-child{white-space:nowrap} }
 .ab-tab tr.nl0 .e{color:var(--ok)} .ab-tab tr.nl1 .e{color:var(--warn)} .ab-tab tr.nl2 .e{color:var(--bad)}
 .tl-z.achse{margin:-4px 0 0}
-.tl-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 22px;font-size:12px;color:var(--muted)}
+.tl-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:12px;color:var(--muted)}
 .tl-leg span{display:inline-flex;align-items:center;gap:6px}
 .tl-leg span::before{content:"";width:10px;height:10px;border-radius:3px;background:rgb(var(--c));box-shadow:0 0 6px rgba(var(--c),.6)}
 .tl-leg span.tl-nl{margin-left:6px}.tl-leg span.tl-nl::before{display:none}.tl-leg span.tl-nl~span::before{border-radius:50%}
@@ -211,37 +211,84 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .spin .kk-komp{stroke:var(--ok)}
 .anlage .kk-pfeil{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .anlage .kk-dot-hi{fill:var(--kh)}.anlage .kk-dot-lo{fill:var(--kl)}
-.anlage .kkn{fill:var(--faint);font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.anlage .kkn{fill:var(--muted);font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .anlage .kkp{font-size:15px;font-weight:700}
-/* Übersicht: schmal untereinander; ab Tablet quer Grafik links, Bedienung und Bereiche rechts – nutzt die volle Breite */
-.app.ue{max-width:1800px}
-#ue-kopf,#ue-betrieb,#ue-unten{min-width:0}
+/* Übersicht: schmal untereinander (Kopf, Steuerung, Grafik, Zeitachse, Bereiche); ab 1000 px Grafik und Bereiche links, Steuerung und Zeitachse rechts */
+.app.ue{max-width:1500px}
+#ue-kopf,#ue-betrieb,#ue-zeit,#ue-bereiche,.ue-anlage{min-width:0}
+#ue-kopf{display:flex;flex-direction:column;gap:12px}
 #ue-betrieb:empty{display:none}
-@media (min-width:1200px){
-  .app.ue{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);grid-template-areas:"kopf kopf" "anlage betrieb" "anlage bereiche";grid-template-rows:auto auto 1fr;gap:16px 18px;align-items:start}
-  #ue-kopf{grid-area:kopf} #ue-betrieb{grid-area:betrieb} #ue-unten{grid-area:bereiche} .ue-anlage{grid-area:anlage}
-  .ue .anlage svg{max-height:none}
-  .ue .hs{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+@media (min-width:1000px){
+  .app.ue{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);grid-template-areas:"kopf kopf" "anlage betrieb" "bereiche zeit";gap:16px 18px;align-items:start}
+  #ue-kopf{grid-area:kopf} #ue-betrieb{grid-area:betrieb} .ue-anlage{grid-area:anlage} #ue-zeit{grid-area:zeit} #ue-bereiche{grid-area:bereiche}
 }
-@media (min-width:1500px){ .app.ue{grid-template-columns:minmax(0,1.8fr) minmax(420px,1fr)} }
-/* Tablet quer (z. B. Galaxy Tab A9, ~1300 x 730): wenig Hoehe – Grafik bekommt mehr Breite und volle Hoehe,
-   rechte Spalte schmal (Betriebsart 2 x 2, Bereiche 2 Spalten) und ueber die ganze Hoehe verteilt, Aussengeraet in voller Groesse */
-@media (min-width:1200px) and (max-width:1499.98px){
-  .app.ue{min-height:100%;grid-template-columns:minmax(0,1fr) 330px;align-items:stretch}
-  .ue-anlage{display:flex;flex-direction:column}
-  .ue .anlage{flex:1;align-items:center}
-  .ue .hs{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ue .ctl{grid-template-columns:auto minmax(0,1fr) 56px}
-  #ue-unten{display:flex;flex-direction:column}
-  #ue-unten > .sec{flex:1}
-  #k .ue #ue-unten .rgrid{--n:2 !important;flex:1;grid-auto-rows:minmax(96px,1fr)}
-  .ue #ue-unten .rcard{height:auto}
-  .ue .anlage #gKK{transform:none}
+/* Kopf: Status einmal als Pille, daneben wie frisch die Daten sind */
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+h1.t{margin:0}
+.status{--sc:153,160,178;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-weight:600;font-size:13.5px;background:rgba(var(--sc),.14);border:1px solid rgba(var(--sc),.45);font-variant-numeric:tabular-nums}
+.status i{width:9px;height:9px;border-radius:50%;background:rgb(var(--sc));box-shadow:0 0 8px rgba(var(--sc),.8)}
+.frisch{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.frisch i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.frisch.live i{background:var(--ok)} .frisch.alt{color:var(--bad)} .frisch.alt i{background:var(--bad)}
+/* Hinweise und Empfehlungen als Banner – nur wenn es etwas gibt */
+.banner{display:flex;flex-direction:column;gap:8px}
+.banner .hinweis{flex-wrap:wrap} .banner .hinweis > span{flex:1 1 220px;color:var(--fg)}
+.banner .hinweis .chip{margin-left:auto}
+.chip.warnk{background:var(--bad);color:#fff;border-color:transparent}
+/* Kennzahlen: die vier Antworten */
+.kzs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kz{display:flex;flex-direction:column;gap:1px;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-width:0;transition:border-color .2s}
+.kz:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.kz-l{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kz-w{font-family:var(--fd);font-size:30px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kz-m{font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:700px){ .kzs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .kz{padding:10px 12px} .kz-w{font-size:25px} }
+/* Steuerung */
+.karte-s{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.seg-zeile{display:flex;gap:8px;align-items:stretch}
+.seg{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:3px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.seg button{min-height:42px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:600}
+.seg button.an{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.aus-k{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);font-weight:600}
+.aus-k.an{border-color:var(--bad);color:var(--bad)}
+.karte-s .stell{border-radius:12px}
+.schalt{display:flex;align-items:center;gap:12px;min-height:44px}
+.schalt > div{flex:1;min-width:0} .schalt > div > b{display:block;font-size:14px} .schalt > div > span{font-size:12.5px;color:var(--muted)}
+.schnell{min-height:46px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dhw) 45%,var(--line));background:color-mix(in srgb,var(--dhw) 10%,transparent);color:color-mix(in srgb,var(--dhw) 70%,var(--fg));font-weight:700}
+.schnell.an{background:var(--dhw);color:#06182b}
+/* Grafik: auf dem Handy einklappbar */
+.gr-kopf{display:none}
+@media (max-width:600px){
+  .ue-anlage > .gr-label{display:none}
+  .gr-kopf{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left}
+  .gr-kopf .gr-zu,.gr-kopf .gr-auf{margin-left:auto;font-size:13px;color:var(--muted)}
+  .gr-kopf .gr-auf,.ue-anlage.offen .gr-kopf .gr-zu{display:none} .ue-anlage.offen .gr-kopf .gr-auf{display:inline}
+  .ue-anlage:not(.offen) .anlage{display:none}
+}
+/* Kaeltekreis-Messwerte nur, wenn die Grafik breit genug ist */
+@media (max-width:999.98px){ .anlage #sUnit .kk{display:none} }
+/* Zeitachse als Karte */
+#ue-zeit > .sec{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.tl i.nl.s1{border:0;border-radius:0;width:13px;height:12px;margin:-7px 0 0 -6.5px;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.tl i.nl.s2{border-radius:2px}
+/* Bereiche: alle Ziele sichtbar (die Grafik bleibt Abkuerzung) */
+.bks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bk{display:flex;align-items:center;gap:8px;min-height:56px;padding:8px 14px;text-align:left;border-radius:12px;border:1px solid var(--line);background:var(--surface);min-width:0;transition:border-color .2s}
+.bk > span{flex:1;min-width:0} .bk b{display:block;font-size:14px}
+.bk > span > span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk i{font-style:normal;color:var(--muted);font-size:18px}
+.bk:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.bk.info{border-color:color-mix(in srgb,var(--lock) 45%,var(--line))} .bk.info > span > span{color:var(--lock)}
+.bk.warn{border-color:color-mix(in srgb,var(--warn) 50%,var(--line))} .bk.warn > span > span{color:var(--warn)}
+@media (max-width:700px){
+  .bks{grid-template-columns:1fr;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .bk{border-radius:0;border:0;border-top:1px solid var(--line);min-height:50px} .bk:first-child{border-top:0}
+  .bk.info,.bk.warn{border-color:var(--line)}
 }
 .anlage{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 10px;display:flex;justify-content:center}
 .anlage svg{width:100%;max-height:460px;display:block}
 .anlage text{font-family:var(--f);fill:var(--fg)}
-.anlage .lbl{fill:var(--faint);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.anlage .lbl{fill:var(--muted);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
 .anlage .val{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 /* Schriftstufen der Grafik: Beschriftung 9.5 · Detailwert 11 · Wert 14 · Aussentemperatur 30 (jeweils sichtbare Groesse) */
 .anlage .val.gross{font-size:14px}
@@ -291,12 +338,6 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .anlage .ventil3 .v-hk{fill:color-mix(in srgb,var(--vl) 35%,var(--surface))}
 .anlage .ventil3.hz .v-hz{fill:var(--vl);stroke:var(--vl)}
 .anlage .ventil3.ww .v-ww{fill:var(--heat);stroke:var(--heat)}
-.ue #ue-unten .rgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media (max-width:520px){ .ue #ue-unten .rgrid{gap:6px} .ue #ue-unten .rcard{padding:12px 6px} .ue #ue-unten .rc-name{font-size:13px} .ue #ue-unten .rc-meta.gross{font-size:17px} .ue #ue-unten .rc-meta:not(.gross){font-size:11px} }
-.ue #ue-unten .rgrid{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
-.ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
-@media (max-width:520px){ .ue #ue-unten .rgrid.vier{--n:2 !important} .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
-@media (min-width:1200px){ .ue #ue-unten .rgrid.fuenf{--n:3 !important} }
 .ab-tab{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .ab-tab th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:0 8px 6px 0}
 .ab-tab td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top}
@@ -312,7 +353,6 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .ab-knopf{margin-top:10px}
 .ab-erledigt{margin-top:6px;font-size:12.5px;padding:5px 10px}
 @media (max-width:520px){ .ab-tab .soll{display:none}
-  .ue #ue-unten .rc-meta:not(.gross){white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
 .sz-kopf{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .sz-kopf b{font-weight:700;font-size:14px;white-space:nowrap}.sz-kopf span{flex:1;min-width:0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sz-kopf i{font-style:normal;color:var(--muted)}
@@ -396,11 +436,6 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage svg .vlTxt .lbl{font-size:12px}   /* sitzt zwischen Speicher- und Heizungsleitung */
 }
 /* Animationen in der Instanz abgeschaltet */
-/* Standardansicht: Grafik nur mit den wichtigsten Werten, Kaeltekreis ohne Messwerte */
-html.einfach .anlage .erw,html.einfach .anlage #sUnit .kk{display:none}
-.ansicht{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:999px;white-space:nowrap;flex:0 0 auto;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-weight:700;font-size:13px}
-.ansicht.an{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 16%,var(--surface-2));color:var(--accent-text,var(--fg))}
-.ansicht i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.35}.ansicht.an i{opacity:1}
 .kopf-r{display:flex;gap:8px;align-items:center;flex:0 0 auto}
 html.still *,html.still *::before,html.still *::after{animation:none!important}
 html.still .anlage .flow{display:none} html.still .anlage .radiator.warm .rad-waerme path{opacity:.5}
@@ -418,11 +453,6 @@ const M = INIT ? INIT.meta : {}, P = INIT ? INIT.profiles : {}, V = INIT ? INIT.
 const IDS = (INIT && INIT.ids) || {};
 // Variable per Tipp oeffnen: nur wenn die Visu openObject kennt (HTML-SDK, ab Symcon 8.2)
 const oeffnenAttr = id => IDS[id] && typeof openObject === 'function' ? ` data-open="${IDS[id]}"` : '';
-if (INIT && INIT.anim === false) document.documentElement.classList.add('still');
-// Standard oder erweitert: Vorgabe aus der Instanz, die Wahl in der Kachel merkt sich jedes Geraet selbst
-let erweitert = !!(INIT && INIT.erweitert);
-try { const g = localStorage.getItem('bhpErweitert'); if (g !== null) erweitert = g === '1'; } catch (e) {}
-document.documentElement.classList.toggle('einfach', !erweitert);
 const CATS = {Status:'Status',Temperaturen:'Temperaturen',Kaeltekreis:'Kältekreis',Kompressor:'Kompressor',Betriebszeiten:'Betriebszeiten',EnergieAbgabe:'Energie Abgabe',EnergieVerbrauch:'Energie Verbrauch',Warmwasser:'Warmwasser',Zusatzheizer:'Zusatzheizer',WPSteuerung:'WP Steuerung',Eingaenge:'Eingänge',System:'System',PVIntegration:'PV-Integration',HK1Grundeinstellungen:'HK1 Grundeinstellungen',HK1Temperaturen:'HK1 Temperaturen',HK1Raumeinfluss:'HK1 Raumeinfluss',HK1SommerWinter:'HK1 Sommer / Winter',HK1Optimierung:'HK1 Optimierung',WWKThermostat:'Warmwasser Thermostat',StromExtern:'Externe Zähler',Ersparnis:'Ersparnis'};
 const GLOW = {heat: '255,140,66', dhw: '84,172,255', cool: '72,214,198', frost: '150,190,255', ok: '92,201,143', warn: '240,164,58'};
 const OFF = ['', 'aus', 'off', '0', 'false', 'none', 'keine'];
@@ -558,7 +588,7 @@ function hinweise() {
   if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && q0 > 0 && q1 > 0) {
     const w = num(q0, 0) + ' / ' + num(q1, 0) + ' l/h' + (pc0Gemessen() ? '' : ' (PC0 berechnet)');
     if (q0 > q1 * 1.4) h.push(['info', 'WP-Kreis fördert mehr als Heizkreis', w + ' · WP schaltet früher ab']);
-    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', w + ' · Spreizungs-Assistent: Wärmepumpe, erweiterte Ansicht']);
+    else if (q0 < q1 * 0.6) h.push(['info', 'Heizkreis fördert mehr als WP-Kreis', w + ' · Spreizungs-Assistent unter Wärmepumpe']);
   }
   if (stabil && on('B_HeizenAktiv') && !on('B_WarmwasserAktiv') && k.spread !== null && (k.spread < 2 || k.spread > (k.spreadSoll || 7.5) + 3)) h.push(['info', 'Spreizung WP-Kreis ungewöhnlich', num(k.spread, 1) + ' K' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')]);
   // Warmwasser: nicht, solange der Kompressor laeuft (Wechselbetrieb heizt erst fertig) oder Warmwasser abgeschaltet ist
@@ -578,14 +608,6 @@ function copJetztZeile() {
   return zeileLauf(ext ? 'X_COPJetztExtern' : 'B_COPAktuell', {name: 'COP jetzt', meta: 'Momentanwert, ungenau: Wärmeleistung nur in ganzen kW · Wärmeleistung ÷ ' + (ext ? 'gemessene Leistung' : 'Stromaufnahme Außengerät') + ', ab 10 min Laufzeit'});
 }
 const glowStyle = (rgb, a) => rgb ? `--glow:${rgb};--ga:${a}` : '';
-function karte(id, name, metaGross, meta, glow, icons = '', aktiv = false) {
-  return `<button class="rcard ${aktiv ? 'on' : ''}" data-geh="${id}" style="${glowStyle(glow, aktiv ? .55 : 0)}">
-    <div class="rc-name">${esc(name)}</div>
-    ${metaGross ? `<div class="rc-meta gross">${metaGross}</div>` : ''}
-    <div class="rc-meta">${meta}</div>
-    ${icons ? `<div class="rc-icons">${icons}</div>` : ''}<span class="rc-more" aria-hidden="true">›</span>
-  </button>`;
-}
 function zeile(id, opts = {}) {
   if (!has(id)) return '';
   const m = M[id], name = opts.name || m.n, meta = opts.meta ? `<div class="meta">${opts.meta}</div>` : '';
@@ -638,25 +660,119 @@ const sec = (label, inhalt, zwei = false) => inhalt.trim() ? `<div class="sec"><
 
 /* ---- Ansichten ---- */
 function kleineKarte() {
-  const m = modus(), h = hinweise(), schwer = h.some(x => x[0] !== 'info');
-  const icons = `${h.length ? `<span class="${schwer ? 'probl' : 'lockic'}" title="${h.length} Hinweis(e)">${IC.warn}${h.length}</span>` : ''}${on('T_Abwesend') ? `<span class="lockic" title="Abwesend">${IC.weg}</span>` : ''}`;
+  const m = modus(), h = hinweise(), schwer = h.some(x => x[0] !== 'info'), r = raumIst(), d = daten();
+  const icons = `${d.alt ? `<span class="probl" title="Keine neuen Daten">${IC.warn}</span>` : h.length ? `<span class="${schwer ? 'probl' : 'lockic'}" title="${h.length} Hinweis(e)">${IC.warn}${h.length}</span>` : ''}${on('T_Abwesend') ? `<span class="lockic" title="Abwesend">${IC.weg}</span>` : ''}`;
+  // Raum-Ist ist die Antwort auf "Ist es warm?" – ohne Raumfuehler bleibt der Vorlauf der Hauptwert
+  const gross = r ? num(r.ist, 1) + ' °C' : fmt('B_VorlaufAktuell');
+  const unter = r ? 'im Raum' + (has(ROOM) ? ' · Soll ' + fmt(ROOM) : '') : 'Vorlauf';
   return `<div class="rcard ${m.k ? 'on' : ''}" data-geh="uebersicht" style="${glowStyle(GLOW[m.k], .6)}">
     <div class="rc-name">${esc(m.t)}${has('T_HK1Betriebsart') ? ' · ' + esc(fmt('T_HK1Betriebsart')) : ''}</div>
-    <div class="rc-meta gross">${esc(fmt('B_VorlaufAktuell'))}</div>
+    <div class="rc-meta gross">${esc(gross)}</div>
+    <div class="rc-meta">${esc(unter)}</div>
     <div class="rc-meta">Warmwasser ${esc(fmt('B_WWKInternTemp'))} · Außen ${esc(fmt('B_Aussentemperatur'))}</div>
     ${icons ? `<div class="rc-icons">${icons}</div>` : ''}
   </div>`;
 }
 
+/* ---- Raum-Ist und Datenfrische ---- */
+// Raumtemperatur: Mittel der Raumfuehler aus dem Abgleich, sonst die Raumtemperatur am Thermostat (kommt von der Instanz)
+const raumIst = () => V.__raum && V.__raum.ist > 5 ? V.__raum : null;
+// Wann kam zuletzt etwas von EMS-ESP? Nach 30 min ohne Nachricht gelten die Werte als veraltet (bei "Publish bei Aenderung" kommen
+// laufend Temperaturen, eine halbe Stunde Stille heisst: Verbindung weg)
+const DATEN_ALT = 1800;
+function daten() {
+  const t = V.__daten > 0 ? V.__daten : 0, alter = t ? Math.max(0, Date.now() / 1000 - t) : null;
+  const text = alter === null ? 'aktualisiert ' + zuletzt : alter < 90 ? 'Live' : 'letzte Daten vor ' + dauerText(alter);
+  return {t, alter, alt: alter !== null && alter > DATEN_ALT, text};
+}
+const dauerText = s => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' + (m % 60 && m < 600 ? ' ' + (m % 60) + ' min' : '') : Math.floor(m / 1440) + (m < 2880 ? ' Tag' : ' Tagen'); };
+
 function kopf(m) {
-  return `<div class="top" style="${glowStyle(GLOW[m.k], m.k ? 1 : 0)}">
-    <div class="brand"><div class="t">Wärmepumpe</div><div class="s">${esc(m.t)}${has('T_HK1Betriebsart') ? ' · ' + esc(fmt('T_HK1Betriebsart')) : ''} · aktualisiert ${esc(zuletzt)}</div></div>
-    <div class="kopf-r"><button class="ansicht ${erweitert ? 'an' : ''}" data-act="ansicht" aria-pressed="${erweitert}" title="Mehr Werte und Bereiche anzeigen"><i></i>Erweitert</button>${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}</div>
+  const d = daten(), comp = on('B_KompressorAktiv'), abtau = m.k === 'frost';
+  const leistung = comp && !abtau && has('B_Kompressorleistung') ? ' · ' + fmt('B_Kompressorleistung') + (has('B_Kompressordrehzahl') ? ' · ' + fmt('B_Kompressordrehzahl') : '') : '';
+  const status = d.alt ? 'Keine aktuellen Daten' : m.t === 'Bereit' ? (comp ? 'Kompressor läuft' : 'Bereit · Kompressor aus') : m.t + leistung;
+  const farbe = d.alt ? '' : GLOW[m.k];
+  return `<div class="top" style="${glowStyle(farbe, farbe ? 1 : 0)}">
+    <div class="brand"><h1 class="t">Wärmepumpe</h1>
+      <span class="status" style="${farbe ? '--sc:' + farbe : ''}"><i></i>${esc(status)}</span></div>
+    <div class="kopf-r"><span class="frisch ${d.alt ? 'alt' : d.alter !== null && d.alter < 90 ? 'live' : ''}"><i></i>${esc(d.text)}</span>${klein() ? `<button class="zurueck" data-geh="karte">${IC.zurueck}Zurück</button>` : ''}</div>
   </div>`;
+}
+
+/* ---- Uebersicht: Antworten oben, Bedienung rechts, Grafik als Wegweiser, alle Bereiche sichtbar ---- */
+let ausFrage = false, grafikAuf = false;
+try { grafikAuf = localStorage.getItem('bhpGrafik') === '1'; } catch (e) {}
+function banner() {
+  const d = daten(), b = [];
+  if (d.alt) b.push(['bad', 'Keine neuen Daten von EMS-ESP', 'seit ' + new Date(d.t * 1000).toLocaleString('de-DE', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) + ' · Werte können veraltet sein, MQTT-Verbindung prüfen', '']);
+  const h = hinweise(), sp = V.__sp;
+  // Bis zu zwei Hinweise direkt, der Rest hinter "weitere"
+  h.slice(0, 2).forEach(([c, t, w]) => b.push([c, t, w, 'hi']));
+  if (h.length > 2) b.push(['info', (h.length - 2) + ' weitere ' + (h.length - 2 === 1 ? 'Hinweis' : 'Hinweise'), '', 'hi']);
+  const ab = V.__ab;
+  if (ab && ab.status === 'fertig') {
+    const n = ab.raeume.filter(r => r.stufe > 0).length, k = ab.kurve && ab.kurve.richtung !== 0 ? ab.kurve : null;
+    if (k || n) b.push(['info', 'Empfehlung aus dem Abgleich', k ? (k.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') + (n ? ' · ' + n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln' : '') : n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln', 'ab']);
+  }
+  if (sp && sp.preise && (sp.preisWarnungen || []).length) b.push(['warn', 'Ersparnis: Preis prüfen', 'Einheit des Preises unplausibel', 'sp']);
+  return b.length ? `<div class="banner">${b.map(([c, t, w, z]) => `<div class="hinweis ${c}"><b>${esc(t)}</b>${w ? `<span>${esc(w)}</span>` : ''}${z ? `<button class="chip" data-geh="${z}">Ansehen</button>` : ''}</div>`).join('')}</div>` : '';
+}
+function kennzahlKachel(ziel, label, wert, meta) {
+  return `<button class="kz" data-geh="${ziel}"><span class="kz-l">${label}</span><span class="kz-w">${wert}</span><span class="kz-m">${meta}</span></button>`;
+}
+function kennzahlen4() {
+  const k = kennzahlen(), r = raumIst(), wm = wwModus(), az = k.copStunde ?? k.copJetzt;
+  const raum = r ? kennzahlKachel('hk', 'Raum', esc(num(r.ist, 1) + ' °C'), esc((has(ROOM) ? 'Soll ' + fmt(ROOM) + ' · ' : '') + (r.quelle === 'fuehler' ? (r.n > 1 ? 'Mittel aus ' + r.n + ' Räumen' : 'Raumfühler') : 'am Thermostat')))
+    : kennzahlKachel('hk', 'Raum-Soll', esc(fmt(ROOM)), 'kein Raumfühler · im Abgleich eintragen');
+  const wwLaedt = on('B_WWKLaden') || on('B_WarmwasserAktiv');
+  const ww = kennzahlKachel('ww', 'Warmwasser', esc(fmt('B_WWKInternTemp')), esc(wwLaedt ? 'lädt gerade' : wm && wm.start !== undefined ? wm.name + ' · lädt unter ' + num(wm.start, 0) + ' °C' : 'Speicher'));
+  const abt = val('B_AbtauHeute'), vor = abtauVor();
+  const au = kennzahlKachel('au', 'Außen', esc(fmt('B_Aussentemperatur')), esc(abt !== undefined ? abt + '× abgetaut seit 0 Uhr' + (vor ? ' · zuletzt ' + vor : '') : has('T_GedaempfteAussen') ? 'gedämpft ' + fmt('T_GedaempfteAussen') : ''));
+  const ef = kennzahlKachel('ef', 'Arbeitszahl', az !== null ? esc(num(az, 1)) : has('B_COP') ? esc(num(val('B_COP') || 0, 2)) : '–',
+    esc(az !== null ? (k.copStunde !== null ? 'letzte Stunde' : 'jetzt') + (has('B_COP') ? ' · seit Start ' + num(val('B_COP') || 0, 2) : '') : 'seit Inbetriebnahme'));
+  return `<div class="kzs">${raum}${ww}${au}${ef}</div>`;
+}
+function steuerung(m) {
+  const bm = 'T_HK1Betriebsart', e = has(bm) && prof(bm).e ? prof(bm).e : [];
+  const aus = e.find(x => /^(aus|off)$/i.test(String(x[1]).trim())), rest = e.filter(x => x !== aus), ist = val(bm), istAus = aus && ist === aus[0];
+  let modi = '';
+  if (e.length) {
+    modi = `<div class="seg-zeile"><div class="seg" role="group" aria-label="Betriebsart Heizkreis 1">${rest.map(x => `<button class="${x[0] === ist ? 'an' : ''}" data-chip="${bm}" data-v="${x[0]}" aria-pressed="${x[0] === ist}">${esc(x[1])}</button>`).join('')}</div>${aus ? `<button class="aus-k ${istAus ? 'an' : ''}" data-act="ausFrage" aria-pressed="${!!istAus}">${istAus ? 'Aus' : 'Aus …'}</button>` : ''}</div>`;
+    if (istAus) modi += `<div class="hinweis warn"><b>Heizkreis 1 ist aus</b><span>Zum Einschalten Manuell oder Auto wählen.</span></div>`;
+    else if (ausFrage && aus) modi += `<div class="hinweis warn"><b>Heizkreis 1 ausschalten?</b><span>Die Räume werden dann nicht mehr beheizt.</span><button class="chip warnk" data-chip="${bm}" data-v="${aus[0]}">Ausschalten</button><button class="chip" data-act="ausFrage">Abbrechen</button></div>`;
+  }
+  const r = raumIst();
+  const soll = has(ROOM) && M[ROOM].w ? stellen(ROOM, 'Raum-Soll', 15, 26, .5, r ? 'jetzt ' + num(r.ist, 1) + ' °C' : 'darauf regelt die Heizung') : '';
+  const weg = has('T_Abwesend') && M.T_Abwesend.w ? `<div class="schalt"><div><b>Abwesend</b><span>Heizung und Warmwasser nach den Abwesenheits-Einstellungen</span></div>${steuer('T_Abwesend')}</div>` : '';
+  const ladung = has('B_WWKEinmalladung') && M.B_WWKEinmalladung.w ? `<button class="schnell ${on('B_WWKEinmalladung') ? 'an' : ''}" data-chip="B_WWKEinmalladung" data-v="${on('B_WWKEinmalladung') ? 0 : 1}">${on('B_WWKEinmalladung') ? 'Einmalladung läuft · abbrechen' : 'Warmwasser einmal laden'}</button>` : '';
+  const inhalt = modi + soll + weg + ladung;
+  return inhalt ? `<div class="karte-s"><div class="label">Steuerung${has(bm) ? ' · Heizkreis 1' : ''}</div>${inhalt}</div>` : '';
+}
+function bereich(id, name, meta, ton = '') {
+  return `<button class="bk ${ton}" data-geh="${id}"><span><b>${esc(name)}</b><span>${meta}</span></span><i aria-hidden="true">›</i></button>`;
+}
+function bereiche() {
+  const h = hinweise(), schwer = h.some(x => x[0] !== 'info'), wm = wwModus(), comp = on('B_KompressorAktiv');
+  const l = [
+    bereich('hk', 'Heizkreis 1', has('T_HK1BerechneteVorlauf') ? 'Soll-Vorlauf ' + esc(fmt('T_HK1BerechneteVorlauf')) : esc(fmt('B_VorlaufAktuell')) + ' Vorlauf'),
+    bereich('ww', 'Warmwasser', wm ? esc(wm.name) + ' · Start und Stopp' : 'Modus und Zeiten'),
+    bereich('wp', 'Wärmepumpe', comp ? 'Kompressor ' + esc(fmt('B_Kompressorleistung')) : 'Kompressor aus · Abtauen'),
+    hkBereich(), abBereich(), spBereich(),
+    bereich('ef', 'Effizienz', 'Wärme und Strom'),
+    bereich('hi', 'Hinweise', h.length ? h.length + (h.length === 1 ? ' Hinweis' : ' Hinweise') : 'alles in Ordnung', h.length ? (schwer ? 'warn' : 'info') : ''),
+    bereich('alle', 'Alle Werte', Object.keys(M).length + ' Variablen')
+  ].filter(Boolean);
+  return `<div class="sec"><div class="label">Bereiche</div><div class="bks">${l.join('')}</div></div>`;
+}
+
+function uebersicht() {
+  const m = modus();
+  return {kopf: kopf(m) + banner() + kennzahlen4(), betrieb: steuerung(m), zeit: zeitachse(), bereiche: bereiche()};
 }
 
 /* ---- Nach dem Abtauen: Ueberschwingen des Vorlaufs (nur gemessen, kein Eingriff) ---- */
 const NL_STUFE = [['ruhig', GLOW.ok], ['leicht', GLOW.warn], ['deutlich', '232,96,96']];
+const NL_FORM = ['●', '▲', '■'];   // Form zusaetzlich zur Farbe (Rot-Gruen-Schwaeche)
 const nlStufe = x => x.ue === null || x.ue === undefined ? -1 : x.ue < 1.5 ? 0 : x.ue < 3.5 ? 1 : 2;
 const nlListe = (tage = 7) => ((V.__nachlauf && V.__nachlauf.liste) || []).filter(x => x && x.e * 1000 > Date.now() - tage * 864e5);
 const kplus = v => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v), 1) + ' K';
@@ -695,10 +811,10 @@ function zeitachse() {
   const ww = kompr.filter(x => x[2] === 'ww').length;
   const marken = []; for (let t = Math.ceil(von / 21600) * 21600; t < jetzt; t += 21600) if (t - von > 9000 && jetzt - t > 9000) marken.push(t);
   return `<div class="sec"><div class="label">Letzte 24 Stunden</div>
-    <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${kompr.length}× an${ww ? ` · ${ww}× WW` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
-    <div class="tl-z"><span>Abtauen<small>${abt.length}× · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
+    <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${kompr.length} Starts${ww ? ` · ${ww}× Warmwasser` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
+    <div class="tl-z"><span>Abtauen<small>${abt.length}× in 24 h · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl s${nlStufe(x)}" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
     <div class="tl-z achse"><span></span><div class="tl-achse"><span style="left:0">${uhr(von)}</span>${marken.map(t => `<span style="left:${pz(t)}">${uhr(t)}</span>`).join('')}<span style="left:100%">jetzt</span></div></div>
-    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? ` <span class="tl-nl">Punkt = Vorlauf nach dem Abtauen:</span>${NL_STUFE.map(z => `<span style="--c:${z[1]}">${z[0]}</span>`).join('')}` : ''}</div></div>`;
+    <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? `<span class="tl-nl">Nach dem Abtauen: ${NL_STUFE.map((z, i) => `<b style="color:rgb(${z[1]})">${NL_FORM[i]}</b> ${z[0]}`).join(' ')}</span>` : ''}</div></div>`;
 }
 
 let nlWahl = null;
@@ -777,35 +893,12 @@ function nachAbtauen() {
   const zeilen = l.slice(-8).reverse().map(x => `<tr class="nl${Math.max(0, nlStufe(x))}${x.e === zeigt ? ' gewaehlt' : ''}" tabindex="0" title="${esc(nlTip(x))}${x.k && x.k.length >= 3 ? ' · Verlauf zeigen' : ''}"${x.k && x.k.length >= 3 ? ` data-nlw="${x.e}"` : ''}><td>${esc(uhr(x.e))}<div class="j">${x.d} min Abtauen${x.g !== 'ok' ? ' · ' + (x.g === 'ww' ? 'WW unterbrach' : 'Abtauen unterbrach') : ''}</div></td>
       <td class="z nl-vor">${num(x.vor, 1)} → ${num(x.min, 1)}<div class="j">vorher → tiefster</div></td>
       <td class="z">${x.max === null ? '–' : num(x.max, 1)}<div class="j">${x.soll === null ? 'kein Soll' : 'Soll ' + num(x.soll, 1)}</div></td>
-      <td class="z"><span class="e">${x.ue === null ? '–' : kplus(x.ue)}</span><div class="j">${[x.hs ? 'Heizstab' : '', x.aus ? 'Stopp' : '', x.dz ? 'Drehzahl ' + x.dz + ' %' : ''].filter(Boolean).join(' · ') || '&nbsp;'}</div></td></tr>`).join('');
+      <td class="z"><span class="e">${x.ue === null ? '–' : NL_FORM[Math.max(0, nlStufe(x))] + ' ' + kplus(x.ue)}</span><div class="j">${[x.hs ? 'Heizstab' : '', x.aus ? 'Stopp' : '', x.dz ? 'Drehzahl ' + x.dz + ' %' : ''].filter(Boolean).join(' · ') || '&nbsp;'}</div></td></tr>`).join('');
   return `<div class="sec"><div class="label">Nach dem Abtauen <span class="tipp">· letzte 7 Tage · nur gemessen</span></div>
     ${laeuft ? `<div class="muted" style="margin-bottom:8px">${laeuft}</div>` : ''}${kurve}${kpi}${kosten}
     ${zeilen ? `<table class="ab-tab nl-tab"><tr><th>Abtauen</th><th class="z nl-vor">Vorlauf °C</th><th class="z">höchster °C</th><th class="z">über Soll</th></tr>${zeilen}</table>` : ''}
     ${has('B_AbtauUeberschwingen') ? `<div class="rows" style="margin-top:10px">${zeile('B_AbtauUeberschwingen', {name: 'Überschwingen nach letztem Abtauen', meta: 'für Archiv und Diagramm'})}</div>` : ''}
     <div class="muted hk-hinweis">Gemessen wird der Vorlauf (T0) gegen das Soll der Heizkurve, ${Math.round(((V.__nachlauf && V.__nachlauf.fenster) || 2400) / 60)} min nach jedem Abtauen. Bis 1,5 K gilt als ruhig, ab 3,5 K als deutlich. Warmwasser oder ein weiteres Abtauen beenden die Messung vorzeitig. Das Modul greift noch nicht ein.</div></div>`;
-}
-
-function uebersicht() {
-  const m = modus(), k = kennzahlen(), h = hinweise();
-  const schwer = h.filter(x => x[0] !== 'info').length;
-  const raumSoll = has(ROOM) && M[ROOM].w ? `<div class="raumsoll">${stellen(ROOM, 'Raum-Soll', 15, 26, .5, 'Temperatur, auf die die Heizung regelt')}</div>` : '';
-  const betrieb = has('T_HK1Betriebsart') ? `<div class="sec"><div class="label">Betriebsart Heizkreis 1</div><div class="hs">${prof('T_HK1Betriebsart').e.map(e => {
-      const sel = e[0] === val('T_HK1Betriebsart');
-      return `<button class="hsb ${sel ? 'sel' : 'off'}" data-chip="T_HK1Betriebsart" data-v="${e[0]}" style="${glowStyle(sel ? (GLOW[m.k] || GLOW.ok) : '', sel ? .5 : 0)}"><b>${esc(e[1])}</b><span>${sel ? 'aktiv' : 'wählen'}</span></button>`;
-    }).join('')}${has('T_Abwesend') ? `<button class="hsb ${on('T_Abwesend') ? 'sel' : 'off'}" data-chip="T_Abwesend" data-v="${on('T_Abwesend') ? 0 : 1}" style="${glowStyle(on('T_Abwesend') ? '142,178,255' : '', .5)}"><b>Abwesend</b><span>${on('T_Abwesend') ? 'aktiv' : 'aus'}</span></button>` : ''}</div>${raumSoll}</div>` : (raumSoll ? `<div class="sec">${raumSoll}</div>` : '');
-
-  const karten = [
-    karte('ef', 'Effizienz', 'AZ ' + (has('B_COP') ? num(val('B_COP') || 0, 2) : '–'), (erweitert ? (k.copStunde !== null ? `1 h ${num(k.copStunde, 1)} · ` : k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)} · ` : '') + `Heizen ${k.copH === null ? '–' : num(k.copH, 2)} · WW ${k.copW === null ? '–' : num(k.copW, 2)}` : (k.copStunde !== null ? `letzte Stunde ${num(k.copStunde, 1)}` : k.copJetzt !== null ? `jetzt ${num(k.copJetzt, 1)}` : 'Arbeitszahl gesamt')), '', ''),
-    karte('hi', 'Hinweise', h.length ? String(h.length) : '✓', h.length ? esc(h[0][1]) : 'Alles in Ordnung', schwer ? GLOW.warn : GLOW.ok, schwer ? `<span class="probl">${IC.warn}</span>` : '', h.length > 0),
-    spKarte(),
-    // Standardansicht: nur Effizienz, Hinweise, Ersparnis – Abgleich nur, wenn er etwas empfiehlt
-    erweitert ? hkKarte() : '',
-    erweitert || (V.__ab && V.__ab.status === 'fertig' && V.__ab.kurve && (V.__ab.kurve.richtung !== 0 || V.__ab.raeume.some(r => r.stufe > 0))) ? abKarte() : '',
-    erweitert ? karte('alle', 'Alle Werte', String(Object.keys(M).length), 'suchen und ändern', '', '') : ''
-  ].filter(Boolean);
-  const anzahl = karten.length;
-
-  return {kopf: kopf(m), betrieb, unten: zeitachse() + `<div class="sec"><div class="label">Weitere Bereiche <span class="tipp">· weitere über die Grafik</span></div><div class="rgrid ${anzahl === 4 ? 'vier' : anzahl >= 5 ? 'fuenf' : ''}" style="--n:${anzahl}">${karten.join('')}</div></div>`};
 }
 
 /* ---- Anlagengrafik: einmal aufbauen, danach nur Werte und Zustände setzen (Animation läuft durch) ---- */
@@ -865,11 +958,12 @@ function aussengeraet() {
     ${kkWert('B_TR5', 24, 268, 'SG', 'start', 'Saugseite')}
     ${kkWert('B_TR6', 240, 268, 'HG', 'end', 'Heißgas')}
     ${kkWert('B_TR1', 155, 283, 'Kompr.', 'middle', 'Kompressortemperatur')}
-  </g></g>
-  <text x="148" y="306" text-anchor="middle" class="lbl" id="sUnitL"><tspan id="sUnitT">–</tspan><tspan id="sKkD" class="erw"></tspan></text>`;
+  </g></g>`;
 }
-const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div class="anlage" id="anlage">
-  <svg viewBox="0 0 680 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anlagenschema">
+// Grafik zeigt nur Werte mit einem Ort in der Anlage; Raum, Außen, Abtauen und Arbeitszahl stehen in den Kennzahlen darueber.
+// Auf dem Handy eingeklappt (Werte stehen ohnehin oben), aufklappbar; die Wahl merkt sich das Geraet.
+const SZENE = `<div class="sec ue-anlage"><div class="label gr-label">Anlage</div><button class="gr-kopf" data-act="grafik" aria-expanded="false"><span class="label">Anlage</span><span class="gr-zu">Grafik zeigen ▾</span><span class="gr-auf">Grafik ausblenden ▴</span></button><div class="anlage" id="anlage">
+  <svg viewBox="36 6 648 334" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs>
       <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
       <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
@@ -878,23 +972,11 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
       <path id="pSupF" d="M170 232 H282 V272 H470"/><path id="pRetF" d="M470 280 H292 V244 H170"/>
       <path id="pWW" d="M170 232 H226 V186 H500"/>
     </defs>
-    <text class="lbl" x="20" y="28">Außen</text>
-    <rect x="8" y="26" width="160" height="46" rx="8" data-geh="au" style="fill:transparent"><title>Außen öffnen</title></rect>
-    <text class="big" x="18" y="60" data-geh="au" data-sv="B_Aussentemperatur">–</text>
-    <text class="tag" x="20" y="78" id="sFrost" style="fill:var(--lock)" opacity="0">FROST</text>
-    <g class="erw"><text class="lbl" x="150" y="40" id="sDampL">gedämpft</text>
-    <text class="val" x="150" y="56" data-sv="T_GedaempfteAussen">–</text></g>
-    ${has('B_AbtauHeute') ? `<g class="abtauTxt" data-geh="wp"><title>Abtauvorgänge heute${has('B_AbtauDauer') ? ' · letzter Abtauvorgang in Minuten' : ''}</title><text class="lbl" x="150" y="78">Abtauen heute</text><text class="val" x="150" y="94"><tspan data-sv="B_AbtauHeute">–</tspan><tspan class="lbl erw" id="sAbtauD" dx="6"></tspan></text><text class="lbl" x="150" y="110" id="sAbtauVor"></text></g>` : ''}
     <g transform="translate(0 40)">
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
     <g transform="translate(80 0)">
     <path class="wall" d="M186 64 L392 -24 L598 64"/>
     <rect class="wall" x="196" y="58" width="392" height="232" rx="4"/>
-    <text class="lbl" x="216" y="90">Raum · Soll</text>
-    <text class="val gross" x="216" y="112" data-sv="T_HK1GewaehltRaumTemp">–</text>
-    ${has('B_COPStunde') ? `<g class="azTxt" data-geh="ef"><title>Arbeitszahl der letzten Stunde: Wärme ÷ Strom aus den Zählerständen</title><text class="lbl" x="440" y="90">AZ 1 h</text><text class="val gross" x="440" y="112" id="sAz">–</text></g>` : ''}
-    <g class="erw"><text class="lbl" x="330" y="90">Systemdruck</text>
-    <text class="val gross" x="330" y="112" id="sPress" data-sv="B_Systemdruck">–</text></g>
     <path class="pipe" id="sWWPipe" d="M226 232 V186 H500"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
@@ -939,7 +1021,6 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
     <g class="vlTxt"><text class="lbl" x="236" y="204">Vorlauf</text><text class="val" x="236" y="220" data-sv="B_VorlaufAktuell">–</text></g>
     <g class="rlTxt"><text class="lbl" x="206" y="266">Rücklauf</text><text class="val" x="206" y="282" data-sv="B_Ruecklauftemperatur">–</text></g>
     ${has('B_PumpePC1') ? `<g id="sPC1" class="pumpe" data-geh="hk"><title>Pumpe PC1 Heizkreis</title><circle cx="268" cy="232" r="7.5"/><path d="M265 228 L272 232 L265 236"/></g>` : ''}
-    <text class="lbl spr erw" x="300" y="306">Spreizung WP <tspan class="val" id="sSpread" style="letter-spacing:0">–</tspan></text>
     <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
     <rect class="tank" data-geh="ww" x="500" y="127" width="72" height="144" rx="24"/>
     <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M440 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V200 H440 Z"/></g></g>
@@ -955,6 +1036,9 @@ const SZENE = `<div class="sec ue-anlage"><div class="label">Anlage</div><div cl
 function szeneAktualisieren() {
   const s = document.getElementById('anlage'); if (!s) return;
   const q = sel => s.querySelector(sel), comp = on('B_KompressorAktiv');
+  // Veraltete Daten: Grafik steht still, damit sie nicht "laeuft" vortaeuscht
+  document.documentElement.classList.toggle('still', (INIT && INIT.anim === false) || daten().alt);
+  grafikZustand();
   s.querySelectorAll('[data-sv]').forEach(t => { const w = fmt(t.dataset.sv); if (t.textContent !== w) t.textContent = w; });
   q('#sUnit').classList.toggle('spin', comp);
   q('#sLed').classList.toggle('an', comp);
@@ -971,9 +1055,6 @@ function szeneAktualisieren() {
   sym('#symWanne', on('B_KondensatwanneHeizung') || on('B_Heizband'));
   q('#sKkFlow').classList.toggle('on', comp && !abtau);
   q('#sKkP').textContent = abtau ? 'Abtauen' : comp ? fmt('B_Kompressorleistung') : 'Standby';
-  const drehzahl = comp && !abtau && has('B_Kompressordrehzahl') ? ' · ' + fmt('B_Kompressordrehzahl') : '';   // Drehzahl in der Zeile unter dem Geraet
-  q('#sUnitT').textContent = has('B_KompressorAktivitaet') && isOn('B_KompressorAktivitaet') ? fmt('B_KompressorAktivitaet') : (comp ? 'Kompressor läuft' : 'Kompressor aus');
-  q('#sKkD').textContent = drehzahl;
   // 3-Wege-Ventil: Stellung Warmwasser laut Ventil-Rueckmeldung, sonst laut Warmwasserbetrieb
   const wwWeg = on('B_WWKDreiWegeAktiv') || on('B_DreiWegeVentil') || on('B_WarmwasserAktiv');
   q('#sVW1').classList.toggle('ww', wwWeg);
@@ -982,9 +1063,6 @@ function szeneAktualisieren() {
   q('#sFWW').classList.toggle('on', wwWeg);
   q('#sWWPipe').classList.toggle('hot', wwWeg);
   if (q('#sPC1')) q('#sPC1').classList.toggle('an', on('B_PumpePC1'));
-  if (q('#sAbtauD')) q('#sAbtauD').textContent = val('B_AbtauHeute') > 0 && val('B_AbtauDauer') > 0 ? 'Dauer ' + fmt('B_AbtauDauer') : '';
-  if (q('#sAbtauVor')) q('#sAbtauVor').textContent = abtauVor();
-  if (q('#sAz')) { const az = kennzahlen().copStunde; q('#sAz').textContent = az === null ? '–' : num(az, 1); }
   // Heizkreis: Fußboden (Heizungstyp 3) oder Heizkörper (1, 2 oder unbekannt)
   const typ = val('T_HK1Heizungstyp'), fbh = typ === 3, heizt = !wwWeg && (on('B_HeizenAktiv') || on('T_HK1KuehlungAn'));
   q('#sHkFbh').style.display = fbh ? '' : 'none';
@@ -995,16 +1073,17 @@ function szeneAktualisieren() {
   q('#sRad').classList.toggle('warm', on('B_HeizenAktiv'));
   q('#sRad').classList.toggle('kalt', on('T_HK1KuehlungAn'));
   q('#sFloor').classList.toggle('on', on('B_HeizenAktiv'));
-  q('#sFrost').setAttribute('opacity', (val('B_Aussentemperatur') ?? 10) <= 3 ? 1 : 0);
-  q('#sDampL').style.display = has('T_GedaempfteAussen') ? '' : 'none';
   q('#sWWTag').textContent = on('B_WWKLaden') || on('B_WarmwasserAktiv') ? 'LÄDT' : '';
-  const pr = val('B_Systemdruck');
-  q('#sPress').classList.toggle('warnung', pr !== undefined && (pr < 1 || pr > 2.5));
-  const k = kennzahlen();
-  q('#sSpread').textContent = k.spread === null ? '–' : num(k.spread, 1) + ' K';
 
   const wt = val('B_WWKInternTemp');
   if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 142}px)`;
+}
+
+// Handy: Grafik ein- oder ausgeklappt (Klasse statt Neuzeichnen, damit die Animation durchlaeuft)
+function grafikZustand() {
+  const g = document.querySelector('.ue-anlage'); if (!g) return;
+  g.classList.toggle('offen', grafikAuf);
+  const k = g.querySelector('.gr-kopf'); if (k) k.setAttribute('aria-expanded', String(grafikAuf));
 }
 
 function rahmen(titel, unter, inhalt) {
@@ -1014,12 +1093,12 @@ function rahmen(titel, unter, inhalt) {
     ${inhalt}</div></div>`;
 }
 
-function abKarte() {
+function abBereich() {
   const ab = V.__ab;
   if (!ab || ab.status === 'keine') return '';
-  if (ab.status !== 'fertig') return karte('ab', 'Abgleich', num(ab.stunden, 0) + ' / ' + ab.ziel + ' h', ab.einschwingen > 0 ? 'Einschwingen' : ab.pause ? 'pausiert · keine Heizzeit' : ab.absenkung ? 'pausiert · Absenkung' : 'Messung läuft', '', '');
+  if (ab.status !== 'fertig') return bereich('ab', 'Abgleich', 'misst · ' + num(ab.stunden, 0) + ' von ' + ab.ziel + ' h' + (ab.einschwingen > 0 ? ' · Einschwingen' : ab.pause || ab.absenkung ? ' · pausiert' : ''));
   const n = ab.raeume.filter(r => r.stufe > 0).length + (ab.kurve && ab.kurve.richtung !== 0 ? 1 : 0);
-  return karte('ab', 'Abgleich', n ? String(n) : '✓', n ? (ab.kurve.richtung !== 0 ? (ab.kurve.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') : 'Räume drosseln') : 'alle Räume passen', n ? GLOW.warn : GLOW.ok, '', n > 0);
+  return bereich('ab', 'Abgleich', n ? n + (n === 1 ? ' Empfehlung offen' : ' Empfehlungen offen') : 'alle Räume passen', n ? 'info' : '');
 }
 
 
@@ -1296,32 +1375,30 @@ function tankZeilen(t) {
     (f ? zeileX('Aktuelle Füllung', num(f.preis, 3) + ' €/l', (f.tag ? 'günstigster Tag ' + new Date(f.tag).toLocaleDateString('de-DE') : 'Preis beim Kauf') + ' · noch ' + num(t.bestand || 0, 0) + ' l im virtuellen Tank') : '') +
     ((t.fuellungen || []).length > 1 ? zeileX('Bisherige Füllungen', String(t.fuellungen.length), 'Ø ' + num(t.fuellungen.reduce((s, x) => s + x.preis, 0) / t.fuellungen.length, 3) + ' €/l') : '');
 }
-function spKarte() {
+function spBereich() {
   const sp = V.__sp;
   if (!sp || !sp.preise) return '';
-  if ((sp.preisWarnungen || []).length) return karte('sp', 'Ersparnis', 'Preis prüfen', 'Einheit des Preises unplausibel', GLOW.warn, `<span class="probl">${IC.warn}</span>`, true);
+  if ((sp.preisWarnungen || []).length) return bereich('sp', 'Ersparnis', 'Preis prüfen', 'warn');
   const g = sp.gemessen || {}, wert = g.seit ? g.jahr : (sp.schaetzung ? sp.schaetzung.ersparnis : 0);
-  return karte('sp', 'Ersparnis', num(wert, Math.abs(wert) >= 100 ? 0 : 2) + ' €', g.seit ? 'gegenüber Öl · dieses Jahr' : 'gegenüber Öl · seit Inbetriebnahme', wert > 0 ? GLOW.ok : '', '', false);
+  return bereich('sp', 'Ersparnis', esc(num(wert, Math.abs(wert) >= 100 ? 0 : 2) + ' € ' + (g.seit ? 'dieses Jahr' : 'seit Inbetriebnahme')));
 }
-function hkKarte() {
+function hkBereich() {
   if (!has(HK.design[0]) || !has(HK.base[0])) return '';
-  const soll = val('T_HK1BerechneteVorlauf'), a = val('T_GedaempfteAussen');
-  return karte('hc', 'Heizkurve', soll !== undefined ? num(soll, 0) + ' °C' : num(val(HK.design[0]), 0) + ' °C',
-    `Soll-Vorlauf${a !== undefined ? ' bei ' + num(a, 1) + '\u00a0°C' : ''}`, GLOW.heat, '', false);
+  return bereich('hc', 'Heizkurve', 'Endpunkt ' + esc(num(val(HK.design[0]), 0)) + ' °C · einstellen');
 }
 
 const DETAIL = {
   hk() {
     const k = kennzahlen();
     return rahmen('Heizkreis 1', `${esc(fmt('B_VorlaufAktuell'))} Vorlauf · ${on('B_HeizenAktiv') ? 'heizt' : 'heizt nicht'}`,
-      chipsFuer('T_HK1Betriebsart', 'Betriebsart') + (erweitert ? chipsFuer('T_HK1WPModus', 'Wärmepumpen-Modus') : '') + chipsFuer('T_HK1SommerEinstellung', 'Sommer / Winter') +
+      chipsFuer('T_HK1Betriebsart', 'Betriebsart') + chipsFuer('T_HK1WPModus', 'Wärmepumpen-Modus') + chipsFuer('T_HK1SommerEinstellung', 'Sommer / Winter') +
       `<div class="sec"><div class="label">Solltemperaturen</div><div class="stell-liste">${stellen(ROOM, 'Raum-Soll', 15, 28, .5, 'gilt jetzt', true)}${stellen('T_HK1Komforttemperatur', 'Komfort', 15, 28, .5, 'Automatik, Heizzeit', true)}${stellen('T_HK1EcoTemp', 'Eco', 10, 24, .5, 'Automatik, Absenkung', true)}</div></div>` +
       sec('Messwerte', zeile('B_VorlaufAktuell', {name: 'Vorlauf', meta: 'berechnet ' + esc(fmt('T_HK1BerechneteVorlauf'))}) +
         (has('T_HK1BerechneteVorlauf') ? zeileX('Schaltpunkte Kompressor', `${num(val('T_HK1BerechneteVorlauf') - 2, 0)} / ${num(val('T_HK1BerechneteVorlauf') + 4, 0)} °C`, 'ein unter / aus über · Vorlauf T0 gegen Soll −2 / +4 K') : '') + zeile('B_HydrWeiche', {name: 'Hydraulische Weiche'}), true) +
       // Vorlauf-Grenzen, Anhebung, Fusspunkt usw. gehoeren zur Heizkurve und stehen nur dort
       `<div class="sec"><div class="chips"><button class="chip" data-geh="hc">Heizkurve und Vorlauf-Grenzen einstellen ›</button></div></div>` +
-      (erweitert ? sec('Kühlen', zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) : '') +
-      sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + (erweitert ? zeile('T_Abwesend', {name: 'Abwesend'}) : '') +
+      sec('Kühlen', zeile('T_HK1Kuehltemperatur', {name: 'Kühltemperatur'}), true) +
+      sec('Betrieb', zeile('B_HeizenAktiv', {name: 'Heizen aktiv', lc: GLOW.heat}) + zeile('T_HK1Boost', {name: 'Boost'}) + zeile('T_HK1BoostDauer', {name: 'Boost-Dauer'}) + zeile('T_Abwesend', {name: 'Abwesend'}) +
         zeile('T_HK1Urlaubsmodus', {name: 'Urlaubsmodus'}) + zeile('T_HK1Sommerbetrieb', {name: 'Sommerbetrieb'}) + zeile('B_PumpePC1', {name: 'Pumpe PC1 (Heizkreis)'}), true));
   },
   ww() {
@@ -1349,8 +1426,8 @@ const DETAIL = {
       sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_TC3', {name: 'Vorlauf WP-Kreis (TC3)'}) + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf WP-Kreis (TC0)'}) +
         zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: aus Wärmeleistung und TC3−TC0'}) : zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0 · EMS-ESP liefert keinen Messwert'})) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
         zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
-      (erweitert ? szAssistent() + sec('Kältekreis', ['B_TC1', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) : '') +
-      (!erweitert ? '' : sec('Laufzeiten und Starts', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
+      (szAssistent() + sec('Kältekreis', ['B_TC1', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true)) +
+      (sec('Laufzeiten und Starts', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +
         zeile('B_BetriebszeitKompKuehlen', {name: 'Kompressor Kühlen'}) + zeileX('Mittlere Taktlänge', k.takt === null ? '–' : num(k.takt, 1) + ' h', 'Kompressor-Laufzeit ÷ Starts · unter 1 h taktet') + zeile('B_HeizbetriebStarts', {name: 'Starts Heizen'}) + zeile('B_WWKStartsWP', {name: 'Starts Warmwasser'}), true)) +
       sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true));
   },
@@ -1529,10 +1606,12 @@ function zeichnen() {
     if (kopf0) {                       // Übersicht steht schon: Grafik bleibt stehen, nur der Rest wird neu gezeichnet
       setze(kopf0, u.kopf, 'kopf');
       setze(document.getElementById('ue-betrieb'), u.betrieb, 'betrieb');
-      setze(document.getElementById('ue-unten'), u.unten, 'unten');
+      setze(document.getElementById('ue-zeit'), u.zeit, 'zeit');
+      setze(document.getElementById('ue-bereiche'), u.bereiche, 'bereiche');
     } else {
       for (const k in ALT) delete ALT[k];
-      el.innerHTML = `<div class="scroll"><div class="app ue"><div id="ue-kopf">${u.kopf}</div><div id="ue-betrieb">${u.betrieb}</div>${SZENE}<div id="ue-unten">${u.unten}</div></div></div>`;
+      // Reihenfolge schmal: Kopf, Steuerung, Grafik, Zeitachse, Bereiche; breit ordnet das Raster (CSS) um
+      el.innerHTML = `<div class="scroll"><div class="app ue"><div id="ue-kopf">${u.kopf}</div><div id="ue-betrieb">${u.betrieb}</div>${SZENE}<div id="ue-zeit">${u.zeit}</div><div id="ue-bereiche">${u.bereiche}</div></div></div>`;
     }
     szeneAktualisieren();
     return;
@@ -1601,11 +1680,11 @@ document.addEventListener('click', e => {
     return;
   }
   const act = e.target.closest('[data-act]');
-  if (act && act.dataset.act === 'ansicht') {
-    erweitert = !erweitert;
-    try { localStorage.setItem('bhpErweitert', erweitert ? '1' : '0'); } catch (err) {}
-    document.documentElement.classList.toggle('einfach', !erweitert);
-    zeichnen();
+  if (act && act.dataset.act === 'ausFrage') { ausFrage = !ausFrage; return zeichnen(); }
+  if (act && act.dataset.act === 'grafik') {
+    grafikAuf = !grafikAuf;
+    try { localStorage.setItem('bhpGrafik', grafikAuf ? '1' : '0'); } catch (err) {}
+    grafikZustand();
     return;
   }
   if (act && act.dataset.act === 'spReset') {
@@ -1621,7 +1700,7 @@ document.addEventListener('click', e => {
     return zeichnen();
   }
   const c = e.target.closest('[data-chip]');
-  if (c) return setzen(c.dataset.chip, Number(c.dataset.v));
+  if (c) { ausFrage = false; return setzen(c.dataset.chip, Number(c.dataset.v)); }
   const st = e.target.closest('[data-step]');
   if (st) {
     const id = st.dataset.step, p = prof(id), schritt = Number(st.dataset.s) || p.step || 1;

@@ -346,7 +346,6 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterPropertyBoolean('EnableEnergy', true);
         $this->RegisterPropertyInteger('UpdateInterval', 0);
         $this->RegisterPropertyBoolean('Animations', true);
-        $this->RegisterPropertyBoolean('ExtendedView', false);
         $this->RegisterPropertyBoolean('UseArchive', true);
         $this->RegisterAttributeInteger('AbgleichNeustart', 0);
         $this->RegisterTimer('ArchivTimer', 0, 'BHP_ArchivEinlesen($_IPS[\'TARGET\']);');
@@ -482,6 +481,13 @@ class BoschHeatpump extends IPSModuleStrict
         if ($m[1] === 'thermostat' && !$this->ReadPropertyBoolean('EnableThermostat')) {
             return '';
         }
+        // Datenfrische fuer die Kachel: Zeit der letzten Nachricht, an die Kachel hoechstens einmal je Minute
+        $jetzt = time();
+        $this->SetBuffer('DatenZeit', (string) $jetzt);
+        if ($jetzt - (int) $this->GetBuffer('DatenPush') >= 60) {
+            $this->SetBuffer('DatenPush', (string) $jetzt);
+            $this->UpdateVisualizationValue(json_encode(['__daten' => $jetzt]));
+        }
         // Einzel-Topic (z.B. thermostat_data_hc1) wie verschachteltes Objekt behandeln
         if (($m[2] ?? '') !== '') {
             $payload = [$m[2] => $payload];
@@ -546,7 +552,6 @@ class BoschHeatpump extends IPSModuleStrict
 
         $init = json_encode([
             'anim'     => $this->ReadPropertyBoolean('Animations'),
-            'erweitert' => $this->ReadPropertyBoolean('ExtendedView'),
             'meta'     => $meta,
             'profiles' => $profiles,
             'ids'      => array_combine(array_keys($meta), array_map(fn (string $i): int => $this->GetIDForIdent($i), array_keys($meta))),
@@ -1041,7 +1046,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
         $abtau = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) [], '__nachlauf' => $this->NachlaufFuerKachel()];
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) [], '__nachlauf' => $this->NachlaufFuerKachel(), '__daten' => (int) $this->GetBuffer('DatenZeit'), '__raum' => $this->RaumFuerKachel()];
     }
 
     /** Was laeuft gerade: abtau, ww, kuehlen, heizen oder null (Kompressor steht) */
@@ -1238,6 +1243,26 @@ class BoschHeatpump extends IPSModuleStrict
         $cop = $this->Hat('B_COP') ? (float) $this->GetValue('B_COP') : 0;
         return ['akt' => $st['akt'] ?? null, 'liste' => $st['liste'] ?? [], 'fenster' => self::NACHLAUF_SEK, 'pe' => $this->PreisStrom(), 'cop' => $cop > 1 ? $cop : 3.0,
             'raum' => count($this->AbgleichRooms()) > 0 ? 'fuehler' : ($this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 0 ? 'remote' : '')];
+    }
+
+    /** Raum-Ist fuer die Uebersicht: Mittel der Raumfuehler aus dem Abgleich (mit Korrektur), sonst die Raumtemperatur am Thermostat */
+    private function RaumFuerKachel(): ?array
+    {
+        $werte = [];
+        foreach ($this->AbgleichRooms() as $r) {
+            $id = (int) $r['Variable'];
+            $v = IPS_VariableExists($id) ? GetValue($id) : null;
+            if (is_numeric($v) && (float) $v > 5 && (float) $v < 35) {
+                $werte[] = (float) $v + (float) ($r['Offset'] ?? 0);
+            }
+        }
+        if ($werte) {
+            return ['ist' => round(array_sum($werte) / count($werte), 1), 'n' => count($werte), 'quelle' => 'fuehler'];
+        }
+        if ($this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 5) {
+            return ['ist' => round((float) $this->GetValue('T_HK1RaumtempRemote'), 1), 'n' => 1, 'quelle' => 'thermostat'];
+        }
+        return null;
     }
 
     /** Raumtemperatur: Mittel der Raumfuehler aus dem Abgleich, sonst die Raumtemperatur am Thermostat (remote) */
