@@ -382,7 +382,8 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterAttributeString('StartsTag', '{}');
         $this->RegisterAttributeString('Abtau', '{}');
         $this->RegisterAttributeString('SzStat', '{}');     // Spreizung lernen: Messwerte je Spreizung und Aussentemperatur
-        $this->RegisterAttributeString('SzLernen', '{}');   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
+        $this->RegisterAttributeString('SzLernen', '{}');
+        $this->RegisterAttributeString('SzVersion', '');   // Stand der Messdaten: bei Rechenfehlern alte Daten einmalig verwerfen   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
         $this->RegisterAttributeString('Nachlauf', '{}'); // Vorlauf, Kompressor und Heizstab nach dem Abtauen (laufende Beobachtung und letzte 7 Tage)
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
@@ -447,6 +448,8 @@ class BoschHeatpump extends IPSModuleStrict
         // Verlauf aus dem Archiv kurz nach dem Speichern einlesen (nicht im ApplyChanges selbst: kann einige Sekunden dauern)
         $this->SetBuffer('AbgleichArchiv', '');
         $this->SetTimerInterval('ArchivTimer', $this->ReadPropertyBoolean('UseArchive') ? 30 * 1000 : 0);
+
+        $this->SzMigrieren();
 
         $interval = $this->ReadPropertyInteger('UpdateInterval');
         $this->SetTimerInterval('UpdateTimer', $interval > 0 ? $interval * 1000 : 0);
@@ -1884,6 +1887,8 @@ class BoschHeatpump extends IPSModuleStrict
     private const SZ_MIN_H = 12.0;      // verglichene Stunden, ab denen ein deutlicher Unterschied zaehlt
     private const SZ_GLEICH_H = 36.0;   // verglichene Stunden, ab denen "kein messbarer Unterschied" gilt
     private const SZ_SCHWELLE = 0.03;   // 3 % Arbeitszahl – darunter liegt es in der Messgenauigkeit
+    private const SZ_FRISCH = 120;    // s: so frisch muss der gemessene PC0-Durchfluss sein
+    private const SZ_AZ_MAX = 9.0;    // hoechste glaubwuerdige Arbeitszahl eines Moments
 
     private function SzGrenzen(): array
     {
@@ -1905,7 +1910,15 @@ class BoschHeatpump extends IPSModuleStrict
         $dt = isset($a['t']) ? min(120, max(0, $jetzt - (int) $a['t'])) : 0;
         $a['t'] = $jetzt;
         $akt = mb_strtolower((string) $v('B_KompressorAktivitaet'));
-        $q0 = (float) $v('B_DurchflussPC0');
+        // pc0flow nur, wenn EMS-ESP ihn gerade geschickt hat: bleibt er aus (unter ca. 50 % Pumpenleistung), behaelt die
+        // Variable den letzten, hoeheren Wert – damit waere die Waerme bei kleiner Leistung viel zu hoch gerechnet worden.
+        $q0 = 0.0;
+        if ($this->Hat('B_DurchflussPC0')) {
+            $info = IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'));
+            if ($jetzt - (int) $info['VariableUpdated'] <= self::SZ_FRISCH) {
+                $q0 = (float) $this->GetValue('B_DurchflussPC0');
+            }
+        }
         if ($q0 > 0) {
             $this->SetBuffer('SzPC0Zeit', (string) $jetzt);
         }
@@ -1923,6 +1936,11 @@ class BoschHeatpump extends IPSModuleStrict
         if ($ruhig) {
             $spr = (float) $tc3 - (float) $tc0;
             $waerme = $mitMessung ? ($q0 > 0 && $spr > 0.5 ? $q0 * 1.154 * $spr : 0.0) : (float) $v('B_Kompressorleistung') * 1000;
+            // Plausibilitaet: ohne Stromwert oder mit einer Arbeitszahl, die eine Luft-Waermepumpe nicht erreicht, gilt der Moment nicht
+            $strom = (float) $v('B_AktKompressorleistung');
+            if ($strom <= 0 || $waerme / $strom > self::SZ_AZ_MAX) {
+                $waerme = 0.0;
+            }
         }
         if ($dt > 0 && $waerme > 0) {
             $a['hs'] = ($a['hs'] ?? 0) + $dt;
@@ -2049,6 +2067,31 @@ class BoschHeatpump extends IPSModuleStrict
     }
 
     /** Test starten (bei der aktuellen Spreizung), pausieren, fortsetzen oder neu beginnen – Messdaten bleiben erhalten */
+    /** Messdaten aus Build 60 bis 62 verwerfen: dort lief ein ausgebliebener PC0-Durchfluss mit seinem letzten Wert weiter (AZ zu hoch) */
+    private function SzMigrieren(): void
+    {
+        if ($this->ReadAttributeString('SzVersion') === '2') {
+            return;
+        }
+        $this->WriteAttributeString('SzVersion', '2');
+        $this->SetBuffer('SzAkku', '');
+        $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
+        $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
+        if ($stat === [] && $st === []) {
+            return;
+        }
+        $this->WriteAttributeString('SzStat', '{}');
+        $modus = $st['modus'] ?? 'aus';
+        $this->SzLog($st, 'Messdaten verworfen: Die Arbeitszahl war zu hoch gerechnet (Durchfluss PC0 zählte weiter, wenn EMS-ESP ihn nicht mehr schickte)');
+        if (in_array($modus, ['test', 'pause', 'fertig'], true) && isset($st['basis'])) {
+            $this->SzBeginnen($st, (float) $st['basis']);
+            if ($modus === 'pause' && ($st['modus'] ?? '') === 'test') {
+                $st['modus'] = 'pause';
+            }
+        }
+        $this->WriteAttributeString('SzLernen', json_encode($st));
+    }
+
     private function SzSteuern(string $was): void
     {
         $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];

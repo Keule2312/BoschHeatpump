@@ -1294,7 +1294,8 @@ function szTest() {
       L.modus === 'test' ? knopf('pause', 'Pause') : knopf('weiter', 'Weiter')) + `<div class="ab-fort"><i style="width:${Math.round(Math.min(1, h / L.minH) * 100)}%"></i></div>`;
   }
   const zeilen = (L.werte || []).map(w => `<tr class="${Math.abs(w.k - soll) < 0.05 ? 'ref' : ''}"><td>${k(w.k)}</td><td class="z">${num(w.hr, 0)} h</td><td class="z">${w.cop !== null ? num(w.cop, 2) : '–'}</td><td class="z">${w.ab !== null ? num(w.ab, 2) : '–'}</td><td class="z">${w.st !== null ? num(w.st, 2) : '–'}</td></tr>`).join('');
-  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">gemessen</th><th class="z">AZ</th><th class="z">Abtauen/h</th><th class="z">Starts/h</th></tr>${zeilen}</table>` : '';
+  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">gemessen</th><th class="z">Arbeitszahl</th><th class="z">Abtauen/h</th><th class="z">Starts/h</th></tr>${zeilen}</table>`
+    + ((L.werte || []).some(w => w.cop !== null && w.quelle !== 'zaehler') ? '<p class="muted">Arbeitszahl nur zum Vergleich der Spreizungen: Strom ohne Lüfter, Pumpen und Regelung, daher höher als die echte.</p>' : '') : '';
   return `<div class="sec"><div class="label">Test</div><div class="zeilen">${kopf}</div>${tabelle}</div>`;
 }
 // Ueber den Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant
