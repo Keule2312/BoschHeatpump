@@ -50,11 +50,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .technik > summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;font-weight:600;color:var(--muted);padding:6px 0}
 .technik > summary::-webkit-details-marker{display:none}
 .technik > summary::after{content:'▾'} .technik[open] > summary::after{content:'▴'}
+.technik p{margin:8px 0;font-size:13px;line-height:1.5} .technik .ab-tab{margin-top:6px}
 .technik > summary span{font-weight:400;font-size:13px;margin-left:8px;color:var(--faint);flex:1}
 .empf{display:flex;flex-direction:column;gap:6px;padding:16px 18px;border-radius:16px;border:1px solid color-mix(in srgb,var(--hc,var(--accent)) 45%,var(--line));background:color-mix(in srgb,var(--hc,var(--accent)) 9%,var(--surface))}
 .empf .label{color:var(--hc,var(--accent-text))}
 .empf .empf-w{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .empf .empf-w b{font:700 30px var(--fd)}
+.empf .empf-n{font-size:13px;color:var(--muted)}
 .empf .empf-w span{color:var(--muted);flex:1;min-width:200px}
 @media (max-width:700px){
   .scroll{padding-bottom:96px}
@@ -268,6 +270,7 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .knopf.gefahr{background:var(--bad);color:#fff}
 .knopf.rund{width:44px;min-height:44px;padding:0;border-radius:50%;font-size:20px;font-weight:500}
 .knoepfe{display:flex;gap:6px;flex:none}
+.knopf.an{background:var(--accent);color:var(--accent-ink)} .knopf.an:hover{background:color-mix(in srgb,var(--fg) 12%,var(--accent))}
 .punkt{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--pc);box-shadow:0 0 6px color-mix(in srgb,var(--pc) 60%,transparent)}
 .zeilen{display:flex;flex-direction:column}
 .zeilen > * + *{border-top:1px solid var(--line)}
@@ -392,9 +395,6 @@ h1.t{margin:0}
 .ab-erledigt{margin-top:6px;font-size:12.5px;padding:5px 10px}
 @media (max-width:520px){ .ab-tab .soll{display:none}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
-.sz-kopf{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.sz-kopf b{font-weight:700;font-size:14px;white-space:nowrap}.sz-kopf span{flex:1;min-width:0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sz-kopf i{font-style:normal;color:var(--muted)}
-.sz-kopf.offen{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .raumsoll{margin-top:12px}.raumsoll .stell{max-width:560px}
 /* Sollwert mit Plus und Minus (statt Schieberegler): grosse Tasten, Wert in der Mitte */
 .stell{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
@@ -1201,7 +1201,7 @@ const HK_MODUS = 'T_HK1Steuermodus';
 /* ---- Spreizungs-Assistent: Spreizung TC3/TC0 so einstellen, dass WP-Kreis (PC0) und Heizkreis (PC1) etwa gleich viel foerdern ----
    Bosch-Doku: Bei Speicher im Stich sollen beide Kreise gleich viel foerdern. PC0 > PC1: warmes Wasser laeuft ueber den
    Speicher zurueck, die WP schaltet frueher ab. PC0 < PC1: Ruecklauf mischt sich in den Vorlauf, die Regelung hebt TC3 an. */
-let szEntwurf = null, szOffen = false;
+let szEntwurf = null;
 function szDaten() {
   const tc0 = val('B_TC0'), tc3 = val('B_TC3') || val('B_TC1'), t0 = val('B_VorlaufAktuell'), p = (val('B_Kompressorleistung') || 0) * 1000;
   const q0 = pc0Fluss(), q0gemessen = pc0Gemessen(), q1 = val('B_Durchfluss1'), soll = val('B_TempDiffHeizen');
@@ -1261,98 +1261,54 @@ function szWirkung(d, neu) {
   const netto = pel > 0 && dPumpe !== null ? kompressor + dPumpe / pel * 100 : kompressor;
   return {q0: q0neu, tc3: d.tc3 + dTc3, dTc3, kompressor, dPumpe, netto, mitPumpe: pel > 0 && dPumpe !== null};
 }
-const szText = w => `PC0 ≈ ${num(w.q0, 0)} l/h · TC3 ≈ ${num(w.tc3, 1)} °C (${num(Math.abs(w.dTc3), 1)} K tiefer durch weniger Beimischung) · Kompressor ${w.kompressor <= 0 ? '−' : '+'}${num(Math.abs(w.kompressor), 1)} %${w.dPumpe !== null ? ' · Pumpe ' + (w.dPumpe >= 0 ? '+' : '−') + num(Math.abs(w.dPumpe), 0) + ' W' : ''}${w.mitPumpe ? ' · netto ' + (w.netto <= 0 ? '−' : '+') + num(Math.abs(w.netto), 1) + ' %' : ''}`;
-// Ueber den ganzen Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant
-function szBereich(d) {
-  const z = V.__sz;
-  if (!z || z.status !== 'fertig' || !(z.bereiche || []).length) {
-    const n = z && z.bereiche ? z.bereiche.length : 0;
-    return `<div class="sec"><div class="label">Über den Temperaturbereich</div><div class="muted">Das Modul sammelt im Heizbetrieb Leistung und Durchfluss je Außentemperatur (bisher ${n} von mindestens 3 Bereichen, ${num(z ? z.stunden || 0 : 0, 1)} h). Erst dann lässt sich sagen, ob eine Spreizung auch bei Kälte passt – PC0 fördert umso mehr, je kälter es ist.</div></div>`;
+const szProz = x => Math.abs(x) < 0.05 ? 'unverändert' : (x < 0 ? '−' : '+') + num(Math.abs(x), 1) + ' %';
+const szText = w => `PC0 etwa ${num(w.q0, 0)} l/h · Kompressor ${szProz(w.kompressor)}${w.dPumpe !== null && Math.abs(w.dPumpe) >= 0.5 ? ' · Pumpe ' + (w.dPumpe >= 0 ? '+' : '−') + num(Math.abs(w.dPumpe), 0) + ' W' : ''}${w.mitPumpe ? ' · Strom zusammen ' + szProz(w.netto) : ''}`;
+/* ---- Spreizung: eine Empfehlung aus der besten Quelle ----
+   1. Wechselversuch fertig (gemessen)  2. Wechselversuch laeuft (heutiger Testwert)
+   3. Auswertung ueber den Temperaturbereich  4. Momentaufnahme (Durchfluesse jetzt) */
+function szEmpfehlung(d) {
+  const L = V.__szl, z = V.__sz, soll = d.soll, k = x => num(x, 1) + ' K';
+  if (L && L.modus === 'fertig') return {wert: L.basis, quelle: 'gemessen', text: 'Beste Arbeitszahl im Wechselversuch.', ton: 'ok'};
+  if (L && L.modus === 'test') return {wert: L.heute, quelle: 'Test läuft', text: 'Heute ist ' + k(L.heute) + ' dran – der Test vergleicht ' + k(L.basis) + ' mit ' + k(L.kandidat) + '.'};
+  if (z && z.status === 'fertig' && Math.abs(z.empfehlung - soll) >= 0.25) return {wert: z.empfehlung, quelle: 'über den Temperaturbereich', text: 'Damit fördern WP-Kreis und Heizkreis über die Heizperiode am ähnlichsten.'};
+  if (d.gueltig && d.vorschlag !== undefined) {
+    const w = szWirkung(d, d.vorschlag), kaum = w.mitPumpe && w.netto > -0.5 && d.verhaeltnis < 1;
+    return {wert: d.vorschlag, quelle: 'Schätzung aus dem Moment', text: d.grund + (kaum ? ' Bringt aber kaum etwas: Die Pumpe braucht etwa so viel mehr Strom, wie der Kompressor spart.' : ''), ton: kaum ? 'ok' : ''};
   }
-  const soll = szEntwurf ?? val('B_TempDiffHeizen') ?? 7.5, e = z.empfehlung;
-  const pc0 = (p, s) => p / (1.154 * s);
-  const zeile = (ta, p, q1, n) => { const r0 = pc0(p, soll) / q1, r1 = pc0(p, e) / q1; const f = r => `<span style="color:var(--${r > 1.1 ? 'bad' : r < 0.85 ? 'warn' : 'ok'})">${num(r, 2)}</span>`;
-    return `<tr><td>${num(ta, 0)} °C${n ? '' : '<div class="j">hochgerechnet</div>'}</td><td class="z">${num(p / 1000, 1)} kW</td><td class="z">${num(pc0(p, soll), 0)} / ${num(q1, 0)}</td><td class="z">${f(r0)}</td><td class="z">${f(r1)}</td></tr>`; };
-  const zeilen = z.bereiche.map(b => zeile(b.ta, b.p, b.q1, b.n)).join('') + (z.nat < z.bereiche[0].ta - 1 ? zeile(z.nat, z.pNat, z.q1, 0) : '');
-  const grund = z.kalt !== null && z.kalt >= (z.mittel ?? 0) && z.kalt >= z.min
-    ? `Begrenzt durch die Kälte: Bei ${num(z.nat, 0)} °C würde PC0 sonst mehr als 10 % über PC1 fördern.`
-    : z.mittel !== null && z.mittel >= z.min ? 'Im Mittel über die Heizperiode (gewichtet nach Wärmemenge) fördern beide Kreise so am ähnlichsten.' : `Untergrenze ${num(z.min, 0)} K – darunter steigen Pumpenstrom und Geräusche.`;
-  return `<div class="sec"><div class="label">Über den Temperaturbereich</div>
-    <table class="ab-tab"><tr><th>Außen</th><th class="z">Leistung</th><th class="z">PC0 / PC1 l/h</th><th class="z">jetzt ${num(soll, 1)} K</th><th class="z">bei ${num(e, 1)} K</th></tr>${zeilen}</table>
-    <div class="hinweis ${Math.abs(e - soll) < 0.25 ? 'ok' : 'info'}"><b>Empfehlung</b><span>Spreizung <b>${num(e, 1)} K</b> über den ganzen Bereich. ${grund}</span>${Math.abs(e - soll) >= 0.25 ? `<button class="chip" data-szvorschlag="${e}">als Entwurf</button>` : '<span class="muted">passt</span>'}</div>
-    ${z.bereiche.some(b => pc0(b.p, e) / b.q1 < 0.6) ? `<div class="hinweis info"><b>Grenze der Spreizung</b><span>Auch mit ${num(e, 1)} K fördert der Heizkreis bei milden Temperaturen deutlich mehr als der WP-Kreis. PC1 fördert mit rund ${num(z.q1, 0)} l/h fast gleich viel, egal wie kalt es ist – das lässt sich nur im Heizkreis ändern: hydraulischer Abgleich (Ventile drosseln) oder kleinerer Pumpensolldruck PC1.</span><span class="muted"></span></div>` : ''}
-    <div class="muted hk-hinweis">Verhältnis PC0 : PC1 je Außentemperatur – grün 0,85–1,1, gelb: Heizkreis fördert mehr (Beimischung), rot: WP-Kreis fördert mehr (warmes Wasser läuft zurück, Takten). Heizlast hochgerechnet bis zur Norm-Außentemperatur (${num(z.nat, 0)} °C) aus ${num(z.stunden, 0)} Betriebsstunden. Unterhalb der kleinsten Pumpendrehzahl fördert PC0 nicht weniger – bei milden Temperaturen kann die Spreizung dann nicht erreicht werden.</div></div>`;
+  if (!d.gueltig) return {wert: soll, quelle: 'noch keine', text: d.ww ? 'Gerade läuft Warmwasser – bewertet wird nur der Heizbetrieb.' : abtauRuhe() ? 'Kurz nach dem Abtauen – bewertet wird erst 10 Minuten danach.' : 'Bewertet wird im eingeschwungenen Heizbetrieb.', ton: 'aus'};
+  return {wert: soll, quelle: 'passt', text: d.unplausibel ? 'Durchflüsse und Leistung passen nicht zusammen – Messwerte prüfen.' : d.verhaeltnis >= 0.85 && d.verhaeltnis <= 1.15 ? 'WP-Kreis und Heizkreis fördern etwa gleich viel.' : 'Mit der Spreizung allein lässt sich das Verhältnis nicht weiter verbessern.', ton: 'ok'};
 }
-/* ---- Spreizung lernen: Wechselversuch, nur Vorschlaege (das Modul aendert nichts selbst) ---- */
-function szLernen() {
+// Test: Wechselversuch zwischen zwei Spreizungen (das Modul schlaegt nur vor)
+function szTest() {
   const L = V.__szl;
-  if (!L || !has('B_TempDiffHeizen')) return '';
+  if (!L) return '';
   const soll = val('B_TempDiffHeizen'), k = x => num(x, 1) + ' K';
-  const knopf = (was, text, aktiv = false) => `<button class="chip ${aktiv ? 'active' : ''}" data-szl="${was}">${text}</button>`;
-  const einstellen = x => `<button class="chip active" data-szsetzen="${x}">${k(x)} einstellen</button>`;
-  let kopf = '';
-  if (L.modus === 'aus') {
-    kopf = `<div class="muted">Vergleicht zwei Spreizungen im Wechsel – einen Tag die bisherige, einen Tag 0,5 K daneben – und bewertet nur Stunden mit gleicher Außentemperatur. Gemessen werden Arbeitszahl, Abtauvorgänge und Starts. Das Modul schlägt nur vor, einstellen tust du selbst.</div>
-      <div class="chips">${knopf('start', 'Test bei ' + k(soll) + ' starten', true)}</div>`;
-  } else if (L.modus === 'test' || L.modus === 'pause') {
-    const vg = L.vergleich || {}, fort = Math.min(1, (vg.stunden || 0) / L.minH);
-    const stand = vg.stunden > 0 ? `bisher ${vg.diff >= 0 ? '+' : '−'}${num(Math.abs(vg.diff), 1)} % Arbeitszahl für ${k(L.kandidat)}${vg.stunden < L.minH ? ' – noch nicht belastbar' : ' – Unterschied unter ' + num(L.schwelle, 0) + ' %, es wird weiter gemessen'}` : 'noch keine vergleichbaren Stunden';
-    const heuteFalsch = L.modus === 'test' && Math.abs(L.heute - soll) > 0.05;
-    kopf = (ansicht === 'sz' ? `<div class="muted">${k(L.basis)} gegen ${k(L.kandidat)} · ${num(vg.stunden || 0, 0)} von ${num(L.minH, 0)} h verglichen · ${stand}</div>` : '') + `<div class="hinweis ${heuteFalsch ? 'warn' : 'info'}" ${ansicht === 'sz' ? 'hidden' : ''}><b>${L.modus === 'pause' ? 'Pausiert' : 'Heute ' + k(L.heute)}</b><span>${k(L.basis)} gegen ${k(L.kandidat)} · ${num(vg.stunden || 0, 0)} von ${num(L.minH, 0)} h verglichen · ${stand}</span>${heuteFalsch ? einstellen(L.heute) : '<span class="muted">eingestellt</span>'}</div>
-      <div class="ab-fort"><i style="width:${Math.round(fort * 100)}%"></i></div>
-      <div class="chips">${L.modus === 'test' ? knopf('pause', 'Pausieren') : knopf('weiter', 'Fortsetzen', true)}${knopf('neu', 'Bei ' + k(soll) + ' neu beginnen')}</div>`;
-  } else if (L.modus === 'fertig') {
-    kopf = `<div class="hinweis ok"><b>Ergebnis</b><span>Beste gemessene Spreizung: <b>${k(L.basis)}</b></span>${Math.abs(L.basis - soll) > 0.05 ? einstellen(L.basis) : '<span class="muted">eingestellt</span>'}</div>
-      <div class="chips">${knopf('neu', 'Neu testen (bei ' + k(soll) + ')')}</div>`;
+  const knopf = (was, text) => `<button class="knopf" data-szl="${was}">${text}</button>`;
+  let kopf;
+  if (L.modus === 'aus') kopf = zeileZ('Noch kein Test', 'Vergleicht zwei Spreizungen tageweise im Wechsel bei gleicher Außentemperatur', knopf('start', 'Starten'));
+  else if (L.modus === 'fertig') kopf = zeileZ('Fertig: ' + k(L.basis) + ' ist am besten', 'nach ' + (L.werte || []).length + ' getesteten Werten', knopf('neu', 'Neu testen'));
+  else {
+    const vg = L.vergleich || {}, h = vg.stunden || 0;
+    const stand = h > 0 ? (vg.diff >= 0 ? '+' : '−') + num(Math.abs(vg.diff), 1) + ' % Arbeitszahl für ' + k(L.kandidat) + (h < L.minH ? ', noch nicht sicher' : '') : 'noch keine vergleichbaren Stunden';
+    kopf = zeileZ((L.modus === 'pause' ? 'Pausiert: ' : '') + k(L.basis) + ' gegen ' + k(L.kandidat), num(h, 0) + ' von ' + num(L.minH, 0) + ' h · ' + stand,
+      L.modus === 'test' ? knopf('pause', 'Pause') : knopf('weiter', 'Weiter')) + `<div class="ab-fort"><i style="width:${Math.round(Math.min(1, h / L.minH) * 100)}%"></i></div>`;
   }
-  const urteil = {besser: 'besser', schlechter: 'schlechter', gleich: 'kein Unterschied'};
-  const zeilen = (L.werte || []).map(w => {
-    const u = (L.urteile || {})[w.k.toFixed(1)], rolle = w.k === L.basis ? 'Ausgangswert' : w.k === L.kandidat ? 'im Test' : u ? urteil[u] : '';
-    return `<tr class="${Math.abs(w.k - soll) < 0.05 ? 'ref' : ''}"><td>${k(w.k)}<div class="e">${rolle}</div></td><td class="z">${num(w.hr, 0)} h</td><td class="z">${w.cop !== null ? num(w.cop, 2) : '–'}</td><td class="z">${w.ab !== null ? num(w.ab, 2) : '–'}</td><td class="z">${w.st !== null ? num(w.st, 2) : '–'}</td><td class="z soll">${w.verh !== null ? num(w.verh, 2) : '–'}</td></tr>`;
-  }).join('');
-  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">ruhig</th><th class="z">AZ</th><th class="z">Abtauen/h</th><th class="z">Starts/h</th><th class="z soll">PC0:PC1</th></tr>${zeilen}</table>
-    <div class="muted hk-hinweis">Summen über alle Außentemperaturen – nur zur Übersicht. Entschieden wird je Temperaturbereich, damit das Wetter nicht die Spreizung bewertet. AZ aus ${(L.werte || []).some(w => w.quelle === 'zaehler') ? 'den externen Stromzählern (ganze Anlage)' : 'der Stromaufnahme des Kompressors'}${L.gemessen ? ', Wärme aus gemessenem Durchfluss PC0 × Spreizung' : ', Wärme aus der Leistungsangabe der Wärmepumpe (kein gemessener PC0-Durchfluss)'}.</div>` : '';
-  const log = (L.log || []).slice(0, 6).map(l => `<li>${new Date(l.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'})} · ${esc(l.text)}</li>`).join('');
-  return `<div class="sec"><div class="label">Spreizung lernen <span class="tipp">· nur Vorschläge</span></div>${kopf}${tabelle}${log ? `<ul class="ab-schritte">${log}</ul>` : ''}</div>`;
+  const zeilen = (L.werte || []).map(w => `<tr class="${Math.abs(w.k - soll) < 0.05 ? 'ref' : ''}"><td>${k(w.k)}</td><td class="z">${num(w.hr, 0)} h</td><td class="z">${w.cop !== null ? num(w.cop, 2) : '–'}</td><td class="z">${w.ab !== null ? num(w.ab, 2) : '–'}</td><td class="z">${w.st !== null ? num(w.st, 2) : '–'}</td></tr>`).join('');
+  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">gemessen</th><th class="z">AZ</th><th class="z">Abtauen/h</th><th class="z">Starts/h</th></tr>${zeilen}</table>` : '';
+  return `<div class="sec"><div class="label">Test</div><div class="zeilen">${kopf}</div>${tabelle}</div>`;
 }
-function szAssistent() {
-  if (!has('B_TempDiffHeizen')) return '';
-  const d = szDaten(), soll = szEntwurf ?? d.soll;
-  const r = (a, b, c = '') => zeileX(a, b, c);
-  let inhalt;
-  if (!d.gueltig) {
-    inhalt = `<div class="muted">${abtauRuhe() ? 'Abtauen oder kurz danach – ausgewertet wird erst 10 Minuten nach dem Abtauen.' : d.ww ? 'Gerade läuft Warmwasser – ausgewertet wird nur der Heizbetrieb.' : 'Aussagekräftig erst im eingeschwungenen Heizbetrieb (Kompressor seit mindestens 10 Minuten an).'} Einstellen kannst du trotzdem.</div>`;
-  } else {
-    const ampel = d.verhaeltnis < 0.85 || d.verhaeltnis > 1.15 ? 'warn' : 'ok';
-    inhalt = `<div class="rows">${r('Verhältnis PC0 : PC1', `<span style="color:var(--${ampel})">${num(d.verhaeltnis, 2)}</span>`, 'ideal etwa 1 (Bosch-Doku, Speicher im Stich)')}
-      ${d.mischung !== null ? r('Beimischung im Vorlauf (TC3 − T0)', num(d.mischung, 1) + ' K', 'so viel kälter kommt der Vorlauf im Heizkreis an') : ''}
-      ${r('Spreizung im Heizkreis (geschätzt)', num(d.spreizungHK, 1) + ' K', 'Leistung ÷ Durchfluss PC1')}</div>`;
-    if (d.amMinimum) inhalt += `<div class="hinweis info"><b>Pumpe am Minimum</b><span>Soll ${num(d.soll, 1)} K, erreicht werden nur ${num(d.ist, 1)} K${has('B_Zirkpumpendrehzahl') ? ' bei ' + esc(fmt('B_Zirkpumpendrehzahl')) + ' Drehzahl PC0' : ''}. PC0 fördert schon so wenig wie möglich – ein Soll über ${num(d.ist, 1)} K hat keine Wirkung.</span><span class="muted"></span></div>`;
-    if (d.vorschlag !== undefined) {
-      const w = szWirkung(d, d.vorschlag);
-      // ehrlich bleiben: lohnt es sich energetisch ueberhaupt?
-      const kaum = w.mitPumpe && w.netto > -0.5 && d.verhaeltnis < 1;
-      if (kaum) inhalt += `<div class="hinweis ok"><b>Lohnt kaum</b><span>Die Beimischung ist mit ${num(Math.max(0, d.mischung ?? 0), 1)} K klein – der Gewinn am Kompressor wird vom Mehrverbrauch der Pumpe weitgehend aufgezehrt (netto ${w.netto <= 0 ? '−' : '+'}${num(Math.abs(w.netto), 1)} %). Ändern lohnt sich vor allem, wenn die Wärmepumpe taktet oder den Vorlauf nicht erreicht.</span><span class="muted"></span></div>`;
-      inhalt += `<div class="hinweis info"><b>${kaum ? 'Möglich' : 'Vorschlag'}</b><span>${esc(d.grund)} Nächster Schritt: <b>${num(d.vorschlag, 1)} K</b>${Math.abs(d.vorschlag - d.ziel) > 0.25 ? ' (Ziel etwa ' + num(d.ziel, 1) + ' K, in Schritten)' : ''}.</span>
-        <span class="muted">${szText(w)}</span>
-        <button class="chip" data-szvorschlag="${d.vorschlag}">als Entwurf</button></div>`;
-    } else {
-      inhalt += d.verhaeltnis >= 0.85 && d.verhaeltnis <= 1.15 ? `<div class="hinweis ok"><b>Passt</b><span>WP-Kreis und Heizkreis fördern etwa gleich viel.</span><span class="muted"></span></div>`
-        : `<div class="hinweis info"><b>Keine Empfehlung</b><span>${d.unplausibel ? 'Durchflüsse und Leistung passen nicht zusammen – bitte die Messwerte prüfen.' : 'Mit der Spreizung allein lässt sich das Verhältnis nicht weiter verbessern.'}</span><span class="muted"></span></div>`;
-    }
-  }
-  const geaendert = szEntwurf !== null && Math.abs(szEntwurf - d.soll) >= 0.05;
-  const steller = `<div class="row ${geaendert ? 'on' : ''}" style="--lc:${GLOW.heat}"><span class="dot"></span><div class="ln"><div class="name">Spreizung Heizen (Soll)</div><div class="meta">${geaendert ? 'Entwurf · bisher ' + num(d.soll, 1) + ' K' : 'Bosch-Standard 7,5 K Heizkörper / 4,5 K Fußboden'}</div></div>
-    <span class="step"><button data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${num(soll, 1)} K</output><button data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span></div>`;
-  const wirkung = geaendert && d.gueltig ? (() => { const w = szWirkung(d, szEntwurf); return `<div class="hinweis ${w.netto <= 0 ? 'ok' : 'info'}"><b>Wirkung (Schätzung)</b><span>${szText(w)}</span><span class="muted">PC1 ${num(d.q1, 0)} l/h</span></div>`; })() : '';
-  const knoepfe = geaendert ? `<div class="chips"><button class="chip active" data-szact="senden">Übernehmen</button><button class="chip" data-szact="verwerfen">Verwerfen</button></div>` : '';
-  // zugeklappt: eine Zeile mit dem Ergebnis; ein offener Entwurf haelt den Assistenten offen
-  if (!szOffen && !geaendert) {
-    const kurz = !d.gueltig ? 'wertet im eingeschwungenen Heizbetrieb aus' : 'PC0 : PC1 ' + num(d.verhaeltnis, 2) + (d.vorschlag !== undefined ? ' · Vorschlag ' + num(d.vorschlag, 1) + ' K' : d.verhaeltnis >= 0.85 && d.verhaeltnis <= 1.15 ? ' · passt' : ' · keine Empfehlung');
-    return `<div class="sec"><button class="sz-kopf" data-act="szAuf" aria-expanded="false"><b>Spreizungs-Assistent</b><span>${kurz}</span><i>▾</i></button></div>${szLernen()}`;
-  }
-  return `<div class="sec"><button class="sz-kopf offen" data-act="szAuf" aria-expanded="true"><b>Spreizungs-Assistent – jetzt</b><span>zuklappen</span><i>▴</i></button>${inhalt}<div class="rows">${steller}</div>${wirkung}${knoepfe}
-    </div>${szLernen()}${szBereich(d)}<div class="sec"><div class="muted hk-hinweis">Die Wirkung ist eine Abschätzung: TC3 kann höchstens um die heutige Beimischung sinken, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. Ob es sich lohnt, zeigt erst die gemessene Auswertung unter „Ersparnis“. In Schritten von 1–1,5 K ändern und 2–3 Tage beobachten: Die Beimischung sollte kleiner, die „Arbeitszahl letzte Stunde“ unter Effizienz größer werden, die Taktlänge nicht deutlich sinken. Unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne nennenswerten Gewinn. Die Änderung erscheint im Verlauf der Ersparnis.</div></div>`;
+// Ueber den Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant
+function szBereich() {
+  const z = V.__sz, soll = val('B_TempDiffHeizen');
+  if (!z || z.status !== 'fertig' || !(z.bereiche || []).length)
+    return `<p class="muted">Noch zu wenig Daten: ${z && z.bereiche ? z.bereiche.length : 0} von mindestens 3 Temperaturbereichen, ${num(z ? z.stunden || 0 : 0, 0)} h Heizbetrieb.</p>`;
+  const e = z.empfehlung, pc0 = (p, x) => p / (1.154 * x);
+  const f = r => `<span style="color:var(--${r > 1.1 ? 'bad' : r < 0.85 ? 'warn' : 'ok'})">${num(r, 2)}</span>`;
+  const zeile = (ta, p, q1, n) => `<tr><td>${num(ta, 0)} °C${n ? '' : ' *'}</td><td class="z">${num(p / 1000, 1)} kW</td><td class="z">${f(pc0(p, soll) / q1)}</td><td class="z">${f(pc0(p, e) / q1)}</td></tr>`;
+  const zeilen = z.bereiche.map(b => zeile(b.ta, b.p, b.q1, b.n)).join('') + (z.nat < z.bereiche[0].ta - 1 ? zeile(z.nat, z.pNat, z.q1, 0) : '');
+  const grenze = z.bereiche.some(b => pc0(b.p, e) / b.q1 < 0.6) ? ` Bei milden Temperaturen fördert der Heizkreis auch mit ${num(e, 1)} K deutlich mehr – das ändert nur der Heizkreis selbst (Abgleich oder kleinerer Pumpensolldruck PC1).` : '';
+  return `<table class="ab-tab"><tr><th>Außen</th><th class="z">Leistung</th><th class="z">PC0:PC1 bei ${num(soll, 1)} K</th><th class="z">bei ${num(e, 1)} K</th></tr>${zeilen}</table>
+    <p class="muted">Grün 0,85–1,1. * hochgerechnet bis ${num(z.nat, 0)} °C aus ${num(z.stunden, 0)} Betriebsstunden.${grenze}</p>`;
 }
 let hkEntwurf = null;   // {design: 46, ...} – nur geänderte Werte, noch nicht gesendet
 const hkIst = () => Object.assign(Object.fromEntries(Object.entries(HK).map(([k, d]) => [k, Number(val(d[0]) ?? 0)])), {modus: Number(val(HK_MODUS) ?? 1)});
@@ -1531,19 +1487,31 @@ const DETAIL = {
       sec('Zusatzheizer', zeile('B_Zusatzheizerstatus', {name: 'Status'}) + zeile('B_Zusatzheizer', {name: 'Zusatzheizer', lc: GLOW.warn}) + zeile('B_ZusatzheiterDeaktiv', {name: 'Deaktiviert'}) + zeile('B_HeizstabLeistung', {name: 'Leistungsgrenze'}), true)));
   },
   sz() {
-    const d = szDaten(), L = V.__szl, soll = val('B_TempDiffHeizen'), k = x => num(x, 1) + ' K';
-    // Eine Empfehlung oben: gemessen schlaegt berechnet
-    let quelle, wert, text, ton = '';
-    if (L && L.modus === 'fertig') { quelle = 'Gemessen'; wert = L.basis; text = 'beste Arbeitszahl im Wechselversuch'; ton = 'ok'; }
-    else if (L && (L.modus === 'test' || L.modus === 'pause')) { quelle = 'Test läuft'; wert = L.heute; text = k(L.basis) + ' gegen ' + k(L.kandidat) + ' · ' + num((L.vergleich || {}).stunden || 0, 0) + ' von ' + num(L.minH, 0) + ' h verglichen – heute ist ' + k(L.heute) + ' dran'; }
-    else if (d.gueltig && d.vorschlag !== undefined) { quelle = 'Berechnet'; wert = d.vorschlag; text = d.grund + ' Schätzung aus dem Moment – der Test unten misst, ob es wirklich besser ist.'; }
-    else { quelle = 'Passt'; wert = soll; text = d.gueltig ? 'WP-Kreis und Heizkreis fördern etwa gleich viel' : 'berechnet wird im eingeschwungenen Heizbetrieb'; ton = 'ok'; }
-    const knopf = Math.abs(wert - soll) > 0.05 ? `<button class="knopf" data-szsetzen="${wert}">${k(wert)} einstellen</button>` : '<span class="muted">eingestellt</span>';
-    const empf = `<div class="empf" style="${ton ? '--hc:var(--' + ton + ')' : ''}"><div class="label">Empfehlung · ${quelle}</div><div class="empf-w"><b>${k(wert)}</b><span>${esc(text)}</span>${knopf}</div></div>`;
-    const alt = szOffen; szOffen = true;
-    const assistent = szAssistent().replace(/<button class="sz-kopf[^]*?<\/button>/, '<div class="label">Berechnung – jetzt</div>');
-    szOffen = alt;
-    return rahmen('Spreizung', 'eingestellt ' + k(soll) + ' · Ist ' + (kennzahlen().spread === null ? '–' : k(kennzahlen().spread)), empf + assistent);
+    const d = szDaten(), soll = d.soll, k = x => num(x, 1) + ' K', e = szEmpfehlung(d), L = V.__szl;
+    const knopf = Math.abs(e.wert - soll) > 0.05 ? `<button class="knopf" data-szsetzen="${e.wert}">${k(e.wert)} einstellen</button>` : '<span class="muted">eingestellt</span>';
+    const extra = d.gueltig && d.amMinimum ? `<span class="empf-n">PC0 läuft schon mit kleinster Drehzahl – mehr als ${k(d.ist)} wird nicht erreicht.</span>` : '';
+    const empf = `<div class="empf" style="${e.ton ? '--hc:var(--' + (e.ton === 'aus' ? 'line' : e.ton) + ')' : ''}"><div class="label">Empfehlung · ${esc(e.quelle)}</div><div class="empf-w"><b>${k(e.wert)}</b><span>${esc(e.text)}</span>${knopf}</div>${extra}</div>`;
+    // Einstellen: Entwurf mit − und +, Wirkung als eine Textzeile
+    const wert = szEntwurf ?? soll, geaendert = szEntwurf !== null && Math.abs(szEntwurf - soll) >= 0.05;
+    const wirkung = d.gueltig ? 'geschätzt: ' + szText(szWirkung(d, szEntwurf ?? soll)) : 'Wirkung lässt sich erst im eingeschwungenen Heizbetrieb schätzen';
+    const stell = zeileZ('Spreizung Heizen (Soll)', geaendert ? 'Entwurf' : d.fbh ? 'Bosch-Standard 4,5 K bei Fußboden' : 'Bosch-Standard 7,5 K bei Heizkörpern',
+      `<span class="stepper"><button class="knopf rund" data-szstep="-0.5" aria-label="Spreizung verringern">−</button><output>${k(wert)}</output><button class="knopf rund" data-szstep="0.5" aria-label="Spreizung erhöhen">+</button></span>`) +
+      (geaendert ? zeileZ('Bisher ' + k(soll), esc(wirkung), `<span class="knoepfe"><button class="knopf" data-szact="verwerfen">Verwerfen</button><button class="knopf an" data-szact="senden">Übernehmen</button></span>`) : '');
+    // Jetzt: drei Messwerte statt Hinweiskaesten
+    const ampel = r => `<span style="color:var(--${r < 0.85 || r > 1.15 ? 'warn' : 'ok'})">${num(r, 2)}</span>`;
+    const jetzt = d.gueltig ? zeileZ('PC0 : PC1', 'ideal etwa 1 – beide Kreise fördern gleich viel', ampel(d.verhaeltnis)) +
+      zeileZ('Durchfluss', 'WP-Kreis' + (d.q0gemessen ? '' : ' (berechnet)') + ' / Heizkreis', num(d.q0, 0) + ' / ' + num(d.q1, 0) + ' l/h') +
+      (d.mischung !== null ? zeileZ('Beimischung', 'so viel kälter kommt der Vorlauf im Heizkreis an', num(d.mischung, 1) + ' K') : '')
+      : zeileZ('Ist-Spreizung', 'Durchflüsse werden im eingeschwungenen Heizbetrieb bewertet', d.ist === null ? '–' : k(d.ist));
+    const log = L && (L.log || []).length ? `<ul class="ab-schritte">${L.log.slice(0, 8).map(l => `<li>${new Date(l.t * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit'})} · ${esc(l.text)}</li>`).join('')}</ul>` : '';
+    const mehr = `<details class="technik"><summary>Über den Temperaturbereich</summary>${szBereich()}</details>
+      <details class="technik"><summary>So wird gerechnet${log ? ' · Verlauf' : ''}</summary>${log}
+        <p class="muted">Bei Speicher im Stich sollen WP-Kreis (PC0) und Heizkreis (PC1) etwa gleich viel fördern. Fördert PC0 mehr, läuft warmes Wasser über den Speicher zurück und die Wärmepumpe taktet; fördert PC1 mehr, mischt sich Rücklauf in den Vorlauf und die Wärmepumpe muss heißer fahren.</p>
+        <p class="muted">Der Test wechselt täglich zwischen zwei Spreizungen und vergleicht nur Stunden mit gleicher Außentemperatur: Arbeitszahl${L && (L.werte || []).some(w => w.quelle === 'zaehler') ? ' aus den externen Stromzählern' : ' aus der Stromaufnahme des Kompressors'}, Abtauvorgänge und Starts. Besser heißt mindestens ${L ? num(L.schwelle, 0) : 3} % bessere Arbeitszahl aus mindestens ${L ? num(L.minH, 0) : 12} h. Das Modul stellt nichts selbst um.</p>
+        <p class="muted">Die geschätzte Wirkung beim Einstellen: TC3 sinkt höchstens um die heutige Beimischung, der Kompressor wird über den Carnot-Wirkungsgrad bewertet, die Pumpe über die Affinitätsgesetze. In Schritten von 0,5–1,5 K ändern, unter ${d.fbh ? '3' : '4'} K steigen Pumpenstrom und Geräusche ohne Gewinn.</p></details>`;
+    return rahmen('Spreizung', 'eingestellt ' + k(soll) + ' · Ist ' + (d.ist === null ? '–' : k(d.ist)),
+      empf + `<div class="sec"><div class="label">Einstellen</div><div class="zeilen">${stell}</div></div>` +
+      `<div class="sec"><div class="label">Jetzt</div><div class="zeilen">${jetzt}</div></div>` + szTest() + mehr);
   },
   na() {
     const abt = val('B_AbtauHeute');
@@ -1800,8 +1768,6 @@ document.addEventListener('click', e => {
   }
   const szs = e.target.closest('[data-szstep]');
   if (szs) { szEntwurf = Math.min(10, Math.max(2, Math.round(((szEntwurf ?? val('B_TempDiffHeizen') ?? 7.5) + Number(szs.dataset.szstep)) * 2) / 2)); if (Math.abs(szEntwurf - val('B_TempDiffHeizen')) < 0.05) szEntwurf = null; return zeichnen(); }
-  const szv = e.target.closest('[data-szvorschlag]');
-  if (szv) { szEntwurf = Number(szv.dataset.szvorschlag); return zeichnen(); }
   const szl = e.target.closest('[data-szl]');
   if (szl) {
     if (typeof requestAction === 'function') requestAction('SpreizungLernen', szl.dataset.szl);
@@ -1850,7 +1816,6 @@ document.addEventListener('click', e => {
     act.disabled = true; act.textContent = 'wird neu begonnen …';
     return;
   }
-  if (act && act.dataset.act === 'szAuf') { szOffen = !szOffen; zeichnen(); return; }
   if (act && act.dataset.act === 'abReset') {
     if (typeof requestAction === 'function') requestAction('AbgleichReset', true);
     V.__ab = Object.assign({}, V.__ab, {status: 'wartet', stunden: 0, raeume: (V.__ab.raeume || []).map(r => Object.assign({}, r, {ist: null, abw: null, empf: '', stufe: 0, ref: false})), kurve: null});
