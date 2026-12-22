@@ -1105,10 +1105,10 @@ function hausAktualisieren(s) {
   const setT = (id, t) => { const e = q(id); if (e && e.textContent !== t) e.textContent = t; };
   setT('#sRaumL', r ? (r.quelle === 'fuehler' ? (r.n > 1 ? 'Raum · Ø ' + r.n + ' Räume' : 'Raum') : 'Raum · Thermostat') : 'Raum-Soll');
   setT('#sRaumV', r ? num(r.ist, 1) + ' °C' : fmt(ROOM));
-  setT('#sRaumS', r && has(ROOM) ? 'Soll ' + fmt(ROOM) : '');
+  setT('#sRaumS', r && has(ROOM) ? 'Soll ' + fmt(ROOM) + (r.pendelt > 0 ? ' · pendelt sich ein' : '') : '');
   const abt = val('B_AbtauHeute');
   setT('#sAbtauL', abt !== undefined ? abt + '× abgetaut heute' : '');
-  const ton = x => x.soll > 5 ? (x.ist - x.soll < -0.5 ? 'kalt' : x.ist - x.soll > 0.7 ? 'warm' : '') : '';
+  const ton = x => x.soll > 5 && !(r.pendelt > 0) ? (x.ist - x.soll < -0.5 ? 'kalt' : x.ist - x.soll > 0.7 ? 'warm' : '') : '';
   const kurz = t => t.length > 12 ? t.slice(0, 11) + '…' : t;
   let html;
   if (!raeume.length) {

@@ -383,7 +383,8 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterAttributeString('Abtau', '{}');
         $this->RegisterAttributeString('SzStat', '{}');     // Spreizung lernen: Messwerte je Spreizung und Aussentemperatur
         $this->RegisterAttributeString('SzLernen', '{}');
-        $this->RegisterAttributeString('SzVersion', '');   // Stand der Messdaten: bei Rechenfehlern alte Daten einmalig verwerfen   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
+        $this->RegisterAttributeString('SzVersion', '');
+        $this->RegisterAttributeString('SollStand', '{}');   // Heizkurve + Raum-Soll und wann sie zuletzt geaendert wurden (auch ohne Archiv)   // Stand der Messdaten: bei Rechenfehlern alte Daten einmalig verwerfen   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
         $this->RegisterAttributeString('Nachlauf', '{}'); // Vorlauf, Kompressor und Heizstab nach dem Abtauen (laufende Beobachtung und letzte 7 Tage)
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
@@ -1272,7 +1273,10 @@ class BoschHeatpump extends IPSModuleStrict
             }
         }
         if ($werte) {
-            return ['ist' => round(array_sum($werte) / count($werte), 1), 'n' => count($werte), 'quelle' => 'fuehler', 'raeume' => $raeume];
+            // kurz nach einer Aenderung von Raum-Soll oder Heizkurve pendeln die Raeume noch: dann nicht als zu warm/kalt einfaerben
+            $seit = $this->SollGeaendertSeit();
+            $pendelt = $seit > 0 ? max(0, round($this->Einschwingzeit() - (time() - $seit) / 3600, 1)) : 0;
+            return ['ist' => round(array_sum($werte) / count($werte), 1), 'n' => count($werte), 'quelle' => 'fuehler', 'raeume' => $raeume, 'pendelt' => $pendelt];
         }
         if ($this->Hat('T_HK1RaumtempRemote') && (float) $this->GetValue('T_HK1RaumtempRemote') > 5) {
             return ['ist' => round((float) $this->GetValue('T_HK1RaumtempRemote'), 1), 'n' => 1, 'quelle' => 'thermostat'];
@@ -2994,9 +2998,32 @@ class BoschHeatpump extends IPSModuleStrict
     }
 
     /** Letzte Aenderung, nach der der Abgleich neu messen muss (Ventil, Heizkurve, Sollwert, Neustart) */
+    /**
+     * Wann wurden Heizkurve oder Raum-Soll zuletzt geaendert? Das Modul merkt es sich selbst, denn die Einstellungen des
+     * Thermostats stehen oft nicht im Archiv – dann wuerde der Verlauf vor der Aenderung mit dem neuen Soll verglichen
+     * (Soll abgesenkt -> alle Raeume sofort "zu warm", Empfehlung "Heizkurve absenken").
+     */
+    private function SollGeaendertSeit(): int
+    {
+        $sig = $this->AbgleichKurve();
+        $st = json_decode($this->ReadAttributeString('SollStand'), true) ?: [];
+        if (($st['sig'] ?? null) === $sig) {
+            return (int) ($st['t'] ?? 0);
+        }
+        if (isset($st['sig'])) {
+            $t = time();
+        } else {
+            // erster Aufruf nach dem Update: die eigene Messung beginnt bei jeder Aenderung neu – ihr Beginn ist die letzte bekannte
+            $eigen = json_decode($this->ReadAttributeString('Abgleich'), true) ?: [];
+            $t = ($eigen['kurve'] ?? null) === $sig ? (int) ($eigen['start'] ?? 0) : 0;
+        }
+        $this->WriteAttributeString('SollStand', json_encode(['sig' => $sig, 't' => $t]));
+        return $t;
+    }
+
     private function AbgleichLetzteAenderung(): int
     {
-        $t = $this->ReadAttributeInteger('AbgleichNeustart');
+        $t = max($this->ReadAttributeInteger('AbgleichNeustart'), $this->SollGeaendertSeit());
         foreach (json_decode($this->ReadAttributeString('AbgleichLog'), true) ?: [] as $l) {
             if (in_array($l['art'] ?? '', ['ventil', 'kurve'], true)) {
                 $t = max($t, (int) $l['t']);
