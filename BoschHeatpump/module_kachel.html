@@ -320,7 +320,7 @@ h1.t{margin:0}
 /* Schriftstufen der Grafik: Beschriftung 9.5 · Detailwert 11 · Wert 14 · Aussentemperatur 30 (jeweils sichtbare Groesse) */
 .anlage .val.gross{font-size:14px}
 .anlage .val.warnung{fill:var(--warn)}
-.anlage .tankv{font-size:14px;font-weight:700}
+.anlage .tankv{font-size:12.5px;font-weight:700}
 .anlage .big{font-family:var(--fd);font-size:30px;font-weight:700;letter-spacing:-.01em}
 .anlage .tag{font-size:9.5px;font-weight:700;letter-spacing:.08em}
 .anlage .boden{stroke:var(--line)}
@@ -332,10 +332,10 @@ h1.t{margin:0}
 .anlage .zimmer{fill:var(--surface);stroke:var(--line);stroke-width:1}
 .anlage .zimmer.kalt{fill:color-mix(in srgb,var(--dhw) 14%,var(--surface));stroke:color-mix(in srgb,var(--dhw) 50%,var(--line))}
 .anlage .zimmer.warm{fill:color-mix(in srgb,var(--heat) 14%,var(--surface));stroke:color-mix(in srgb,var(--heat) 50%,var(--line))}
-.anlage .zn{fill:var(--muted);font-size:9px;font-weight:600}
+.anlage .zn{fill:var(--muted);font-size:11px;font-weight:600}
 .anlage .zimmer.kalt + .zn ~ .zd{fill:var(--dhw)} .anlage .zimmer.warm + .zn ~ .zd{fill:var(--heat)}
-.anlage .zd{font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
-.anlage .zv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.anlage .zd{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.anlage .zv{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
 #sRaumG,#sRaeume,#sAussen{cursor:pointer}
 .anlage .wall{fill:var(--surface-2);fill-opacity:.5;stroke:var(--line);stroke-width:1.2}
 .anlage .fuss{fill:var(--line)}
@@ -453,11 +453,11 @@ button.sp-zahl.offen{border-color:var(--accent)}
   .anlage .lbl{font-size:14px;letter-spacing:.04em}
   .anlage .val{font-size:20px}
   .anlage .val.gross{font-size:20px}
-  .anlage .tankv{font-size:20px}
+  .anlage .tankv{font-size:15px}
   .anlage .big{font-size:42px}
   .anlage .raumv,.anlage .aussenv{font-size:32px}
   .anlage .lbl.soll,.anlage .lbl.leer,.anlage .zd{display:none}
-  .anlage .zn{font-size:12.5px} .anlage .zv{font-size:17px}
+  .anlage .zn{font-size:14px} .anlage .zv{font-size:21px}
   .anlage svg .zn{transform:translateY(-1px)} .anlage svg .zv{transform:translateY(3px)}
   .anlage #sUnit .lbl{font-size:16.5px}
   .anlage #sUnit .kkp{font-size:23.5px}
@@ -1017,10 +1017,10 @@ const SZENE = `<section class="panel ue-anlage"><div class="p-kopf"><h2 class="l
     <defs>
       <linearGradient id="gTank" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#54acff"/><stop offset=".6" stop-color="#9a8ce0"/><stop offset="1" stop-color="#ff8c42"/></linearGradient>
       <radialGradient id="gFloor" cx=".5" cy="1" r=".8"><stop offset="0" style="stop-color:var(--heat);stop-opacity:.38"/><stop offset="1" style="stop-color:var(--heat);stop-opacity:0"/></radialGradient>
-      <clipPath id="cTank"><rect x="501" y="128" width="70" height="142" rx="23"/></clipPath>
+      <clipPath id="cTank"><rect x="521" y="181" width="50" height="88" rx="15"/></clipPath>
       <path id="pSupR" d="M170 232 H300 V222 H322"/><path id="pRetR" d="M418 256 H440 V284 H292 V244 H170"/>
       <path id="pSupF" d="M170 232 H282 V272 H470"/><path id="pRetF" d="M470 280 H292 V244 H170"/>
-      <path id="pWW" d="M170 232 H226 V186 H500"/>
+      <path id="pWW" d="M170 232 H226 V194 H520"/>
     </defs>
     <g transform="translate(0 40)">
     <line class="boden" x1="0" y1="290" x2="680" y2="290"/>
@@ -1034,9 +1034,9 @@ const SZENE = `<section class="panel ue-anlage"><div class="p-kopf"><h2 class="l
       <text class="lbl soll" x="392" y="52" text-anchor="middle" id="sRaumS"></text>
     </g>
     <!-- Obergeschoss: die Raeume aus dem Abgleich -->
-    <line class="decke" x1="196" y1="158" x2="486" y2="158"/>
+    <line class="decke" x1="196" y1="158" x2="588" y2="158"/>
     <g id="sRaeume" data-geh="ab"><title>Abgleich öffnen</title></g>
-    <path class="pipe" id="sWWPipe" d="M226 232 V186 H500"/>
+    <path class="pipe" id="sWWPipe" d="M226 232 V194 H520"/>
 
     <!-- Heizkreis mit Heizkörpern (Heizungstyp Heizkörper / Konvektor oder unbekannt) -->
     <g id="sHkRad">
@@ -1080,12 +1080,12 @@ const SZENE = `<section class="panel ue-anlage"><div class="p-kopf"><h2 class="l
     <g class="vlTxt"><text class="lbl" x="236" y="204">Vorlauf</text><text class="val" x="236" y="220" data-sv="B_VorlaufAktuell">–</text></g>
     <g class="rlTxt"><text class="lbl" x="206" y="266">Rücklauf</text><text class="val" x="206" y="282" data-sv="B_Ruecklauftemperatur">–</text></g>
     ${has('B_PumpePC1') ? `<g id="sPC1" class="pumpe" data-geh="hk"><title>Pumpe PC1 Heizkreis</title><circle cx="268" cy="232" r="7.5"/><path d="M265 228 L272 232 L265 236"/></g>` : ''}
-    <rect x="492" y="104" width="90" height="200" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
-    <rect class="tank" data-geh="ww" x="500" y="127" width="72" height="144" rx="24"/>
+    <rect x="510" y="162" width="72" height="142" rx="10" data-geh="ww" style="fill:transparent"><title>Warmwasser öffnen</title></rect>
+    <rect class="tank" data-geh="ww" x="520" y="180" width="52" height="90" rx="16"/>
     <g clip-path="url(#cTank)" data-geh="ww"><g id="sTank" style="transition:transform 1.5s"><path class="wave" fill="url(#gTank)" opacity=".8" d="M440 0 q15 -4 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V200 H440 Z"/></g></g>
-    <text x="536" y="120" text-anchor="middle" class="lbl">Speicher</text>
-    <text x="536" y="206" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
-    <text x="536" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
+    <text x="546" y="174" text-anchor="middle" class="lbl">Speicher</text>
+    <text x="546" y="234" text-anchor="middle" class="val tankv" data-sv="B_WWKInternTemp">–</text>
+    <text x="546" y="304" text-anchor="middle" class="tag" id="sWWTag" style="fill:var(--dhw)"></text>
     </g>
     <!-- Außen: Temperatur über dem Außengerät -->
     <g id="sAussen" data-geh="au"><title>Außen öffnen</title>
@@ -1109,19 +1109,22 @@ function hausAktualisieren(s) {
   const abt = val('B_AbtauHeute');
   setT('#sAbtauL', abt !== undefined ? abt + '× abgetaut heute' : '');
   const ton = x => x.soll > 5 && !(r.pendelt > 0) ? (x.ist - x.soll < -0.5 ? 'kalt' : x.ist - x.soll > 0.7 ? 'warm' : '') : '';
-  const kurz = t => t.length > 12 ? t.slice(0, 11) + '…' : t;
   let html;
   if (!raeume.length) {
-    html = `<text class="lbl leer" x="341" y="104" text-anchor="middle">${r && r.quelle === 'thermostat' ? 'Raumtemperatur vom Thermostat' : 'Keine Raumfühler'}</text>
-      <text class="lbl soll" x="341" y="120" text-anchor="middle">Raumfühler im Abgleich eintragen ›</text>`;
+    html = `<text class="lbl leer" x="392" y="104" text-anchor="middle">${r && r.quelle === 'thermostat' ? 'Raumtemperatur vom Thermostat' : 'Keine Raumfühler'}</text>
+      <text class="lbl soll" x="392" y="120" text-anchor="middle">Raumfühler im Abgleich eintragen ›</text>`;
   } else {
-    const max = 6, zeig = raeume.length > max ? raeume.slice(0, max - 1) : raeume, rest = raeume.length - zeig.length;
-    const n = zeig.length + (rest ? 1 : 0), spalten = Math.min(3, n), zeilen = Math.ceil(n / 3);
-    const w = 86, h = 36, gx = 7, gy = 8, x0 = 341 - (spalten * w + (spalten - 1) * gx) / 2, y0 = zeilen === 1 ? 90 : 70;
-    const zelle = (i, inhalt, cls = '') => { const x = x0 + (i % 3) * (w + gx), y = y0 + Math.floor(i / 3) * (h + gy);
-      return `<g transform="translate(${x.toFixed(1)} ${y})"><rect class="zimmer ${cls}" width="${w}" height="${h}" rx="7"/>${inhalt}</g>`; };
-    html = zeig.map((x, i) => zelle(i, `<text class="zn" x="9" y="14">${esc(kurz(x.name || 'Raum ' + (i + 1)))}</text><text class="zv" x="9" y="29">${num(x.ist, 1)} °C</text>${ton(x) ? `<text class="zd" x="${w - 8}" y="29" text-anchor="end">${(x.ist > x.soll ? '+' : '−') + num(Math.abs(x.ist - x.soll), 1)}</text>` : ''}`, ton(x))).join('')
-      + (rest ? zelle(zeig.length, `<text class="zn" x="9" y="14">weitere</text><text class="zv" x="9" y="29">+${rest}</text>`) : '');
+    // Obergeschoss über die ganze Hausbreite: bis 4 Räume in einer Reihe, bis 8 in zwei Reihen
+    const max = 8, zeig = raeume.length > max ? raeume.slice(0, max - 1) : raeume, rest = raeume.length - zeig.length;
+    const n = zeig.length + (rest ? 1 : 0), zeilen = n <= 4 ? 1 : 2, spalten = Math.ceil(n / zeilen);
+    const gx = 8, gy = 8, w = Math.min(140, (376 - (spalten - 1) * gx) / spalten), h = zeilen === 1 ? 56 : 40;
+    const x0 = 392 - (spalten * w + (spalten - 1) * gx) / 2, y0 = zeilen === 1 ? 80 : 64;
+    const yn = zeilen === 1 ? 19 : 14, yv = zeilen === 1 ? 43 : 33, handy = innerWidth <= 600, zeichen = abw => Math.max(5, Math.floor((w - (abw && !handy ? 42 : 16)) / (handy ? 7.5 : 6)));
+    const kurz = (t, abw) => t.length > zeichen(abw) ? t.slice(0, zeichen(abw) - 1) + '…' : t;
+    const zelle = (i, inhalt, cls = '') => { const x = x0 + (i % spalten) * (w + gx), y = y0 + Math.floor(i / spalten) * (h + gy);
+      return `<g transform="translate(${x.toFixed(1)} ${y})"><rect class="zimmer ${cls}" width="${w.toFixed(1)}" height="${h}" rx="7"/>${inhalt}</g>`; };
+    html = zeig.map((x, i) => zelle(i, `<text class="zn" x="9" y="${yn}">${esc(kurz(x.name || 'Raum ' + (i + 1), !!ton(x)))}</text><text class="zv" x="9" y="${yv}">${num(x.ist, 1)} °C</text>${ton(x) ? `<text class="zd" x="${(w - 8).toFixed(1)}" y="${yn}" text-anchor="end">${(x.ist > x.soll ? '+' : '−') + num(Math.abs(x.ist - x.soll), 1)}</text>` : ''}`, ton(x))).join('')
+      + (rest ? zelle(zeig.length, `<text class="zn" x="9" y="${yn}">weitere</text><text class="zv" x="9" y="${yv}">+${rest}</text>`) : '');
   }
   const g = q('#sRaeume');
   if (g && g.dataset.h !== html) { g.dataset.h = html; g.innerHTML = '<title>Abgleich öffnen</title>' + html; }
@@ -1170,7 +1173,7 @@ function szeneAktualisieren() {
   q('#sWWTag').textContent = on('B_WWKLaden') || on('B_WarmwasserAktiv') ? 'LÄDT' : '';
 
   const wt = val('B_WWKInternTemp');
-  if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 142}px)`;
+  if (wt !== undefined) q('#sTank').style.transform = `translateY(${270 - Math.max(0.06, Math.min(1, (wt - 15) / 50)) * 88}px)`;
 }
 
 // Handy: Grafik ein- oder ausgeklappt (Klasse statt Neuzeichnen, damit die Animation durchlaeuft)
