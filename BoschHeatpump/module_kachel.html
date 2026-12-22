@@ -854,10 +854,15 @@ function zeitachse() {
   const kompr = seg.filter(x => x[2] !== 'abtau'), abt = seg.filter(x => x[2] === 'abtau');
   const summe = l => l.reduce((a, x) => a + x[1] - x[0], 0);
   const ww = kompr.filter(x => x[2] === 'ww').length;
+  // Ein Start ist nur, wenn der Kompressor vorher stand: Wechsel Heizen -> Abtauen -> Heizen oder Heizen -> Warmwasser laufen
+  // durch (kurze Pausen bis 3 min beim Umschalten des Kaeltekreises zaehlen mit); Beginn am linken Rand ist kein Start in 24 h
+  const nahtlos = x => x[0] <= von + 1 || seg.some(y => y !== x && y[1] <= x[0] + 1 && x[0] - y[1] <= 180);
+  const starts = kompr.filter(x => !nahtlos(x)).length;
+  const abtauN = abt.filter(x => !abt.some(y => y !== x && y[1] <= x[0] + 1 && x[0] - y[1] <= 180)).length;
   const marken = []; for (let t = Math.ceil(von / 21600) * 21600; t < jetzt; t += 21600) if (t - von > 17000 && jetzt - t > 12000) marken.push(t);
   return `<section class="panel zeit"><div class="p-kopf"><h2 class="label">Letzte 24 Stunden</h2></div>
-    <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${kompr.length} Starts${ww ? ` · ${ww}× Warmwasser` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
-    <div class="tl-z"><span>Abtauen<small>${abt.length}× in 24 h · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl s${nlStufe(x)}" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
+    <div class="tl-z"><span>Kompressor<small>${num(summe(kompr) / 3600, 1)} h · ${starts} ${starts === 1 ? 'Start' : 'Starts'}${ww ? ` · ${ww}× Warmwasser` : ''}</small></span><div class="tl">${balken(kompr)}</div></div>
+    <div class="tl-z"><span>Abtauen<small>${abtauN}× in 24 h · ${dauer(summe(abt))}</small></span><div class="tl">${balken(abt)}${nlListe(1).filter(x => x.e > von && nlStufe(x) >= 0).map(x => `<i class="nl s${nlStufe(x)}" style="--c:${NL_STUFE[nlStufe(x)][1]};--von:${pz(x.e)};--bis:${pz(x.e)}" tabindex="0" data-tip="Nach dem Abtauen ${uhr(x.e)}: ${esc(nlTip(x))}"></i>`).join('')}</div></div>
     <div class="tl-z achse"><span></span><div class="tl-achse"><span style="left:0">${uhr(von)}</span>${marken.map(t => `<span style="left:${pz(t)}">${uhr(t)}</span>`).join('')}<span style="left:100%">jetzt</span></div></div>
     <div class="tl-leg">${[...new Set(seg.map(x => x[2]))].map(k => `<span style="--c:${LAUF[k][1]}">${LAUF[k][0]}</span>`).join('')}${nlListe(1).some(x => x.e > von && nlStufe(x) >= 0) ? `<span class="tl-nl">Nach dem Abtauen: ${NL_STUFE.map((z, i) => `<b style="color:rgb(${z[1]})">${NL_FORM[i]}</b> ${z[0]}`).join(' ')}</span>` : ''}</div></section>`;
 }
