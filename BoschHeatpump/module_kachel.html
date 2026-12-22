@@ -1262,6 +1262,14 @@ function szWirkung(d, neu) {
   return {q0: q0neu, tc3: d.tc3 + dTc3, dTc3, kompressor, dPumpe, netto, mitPumpe: pel > 0 && dPumpe !== null};
 }
 const szProz = x => Math.abs(x) < 0.05 ? 'unverändert' : (x < 0 ? '−' : '+') + num(Math.abs(x), 1) + ' %';
+// Tage seit der letzten Aenderung: welcher zaehlt und warum einer nicht
+const optTage = info => {
+  if (!info || !info.length) return '';
+  const grund = {ok: 'gezählt', heute: 'läuft noch – zählt ab Mitternacht', luecke: 'nicht gezählt: Daten lückenhaft', fehlt: 'nicht gezählt: keine Daten', warm: 'nicht gezählt: kein Heiztag', strom: 'nicht gezählt: kein Heizstrom gemessen'};
+  const tag = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', {weekday: 'short', day: 'numeric', month: 'numeric'});
+  return `<details class="technik"><summary>Tage seit der letzten Änderung</summary><div class="rows">${info.map(t => zeileX(tag(t.d), t.g === 'ok' ? '✓' : t.g === 'heute' ? '…' : '–',
+    grund[t.g] + (t.g === 'luecke' ? ' (' + t.n + ' von 96 Viertelstunden)' : ''))).join('')}</div></details>`;
+};
 const szText = w => `PC0 etwa ${num(w.q0, 0)} l/h · Kompressor ${szProz(w.kompressor)}${w.dPumpe !== null && Math.abs(w.dPumpe) >= 0.5 ? ' · Pumpe ' + (w.dPumpe >= 0 ? '+' : '−') + num(Math.abs(w.dPumpe), 0) + ' W' : ''}${w.mitPumpe ? ' · Strom zusammen ' + szProz(w.netto) : ''}`;
 /* ---- Spreizung: eine Empfehlung aus der besten Quelle ----
    1. Wechselversuch fertig (gemessen)  2. Wechselversuch laeuft (heutiger Testwert)
@@ -1572,7 +1580,7 @@ const DETAIL = {
     }).join('');
     let opt;
     if (o.status === 'keine') opt = `<div class="muted">Noch keine Änderung an Heizkurve oder Ventilen. Sobald du etwas änderst, vergleicht das Modul den Heizstrom je Gradtag vorher und nachher.</div>`;
-    else if (o.status === 'basis') opt = `<div class="muted">Zum Vergleichen braucht das Modul mindestens 7 ganze Heiztage ohne Änderung, damit es weiß, wie viel Strom die Heizung vorher gebraucht hat. ${o.frueh === 1 ? 'Die bisherige Änderung kam' : 'Die bisherigen ' + o.frueh + ' Änderungen kamen'} früher – dafür gibt es keinen Vergleich. Seit der letzten Änderung (${new Date(o.letzte * 1000).toLocaleDateString('de-DE')}) sind ${o.basisTage} von 7 Heiztagen gemessen${o.basisTage >= 7 ? ' – ab der nächsten Änderung wird ausgewertet' : ''}. Jede weitere Änderung setzt diesen Zähler zurück.</div>`;
+    else if (o.status === 'basis') opt = `<div class="muted">Zum Vergleichen braucht das Modul mindestens 7 ganze Heiztage ohne Änderung, damit es weiß, wie viel Strom die Heizung vorher gebraucht hat. ${o.frueh === 1 ? 'Die bisherige Änderung kam' : 'Die bisherigen ' + o.frueh + ' Änderungen kamen'} früher – dafür gibt es keinen Vergleich. Seit der letzten Änderung (${new Date(o.letzte * 1000).toLocaleDateString('de-DE')}) sind ${o.basisTage} von 7 Heiztagen gemessen${o.basisTage >= 7 ? ' – ab der nächsten Änderung wird ausgewertet' : ''}. Jede weitere Änderung setzt diesen Zähler zurück.</div>${optTage(o.tageInfo)}`;
     else if (o.status === 'nachher') opt = `<div class="muted">Vorher: ${num(o.basis, 2)} kWh Heizstrom je Gradtag (${o.basisTage} Heiztage vor dem ${new Date(o.seit * 1000).toLocaleDateString('de-DE')}). Nach der Änderung braucht es noch ganze Heiztage (${o.nachherTage} von 3; der Tag der Änderung und heute zählen nicht).</div>`;
     else {
       const md = o.modell || {}, sicher = Math.abs(o.kwh) > (o.unsicherheit || 0);
@@ -1701,7 +1709,8 @@ function reiter(a) {
   const g = gruppeVon(a), h = hinweise().length;
   zuletztIn[g[0]] = a;
   const oben = GRUPPEN.map(([k, name, seiten]) => {
-    const ziel = zuletztIn[k] && seiteDa(zuletztIn[k]) ? zuletztIn[k] : seiten.find(seiteDa);
+    // "Jetzt" fuehrt immer zur Startseite zurueck (auch von den Hinweisen aus)
+    const ziel = k === 'jetzt' ? 'uebersicht' : zuletztIn[k] && seiteDa(zuletztIn[k]) ? zuletztIn[k] : seiten.find(seiteDa);
     return `<button class="${k === g[0] ? 'an' : ''}" data-geh="${ziel}" aria-current="${k === g[0]}">${name}${k === 'jetzt' && h ? `<span class="zahl">${h}</span>` : ''}</button>`;
   }).join('');
   const seiten = g[0] === 'jetzt' ? [] : g[2].filter(seiteDa);
@@ -1718,6 +1727,9 @@ function zeichnen() {
   if (!INIT) { el.innerHTML = '<div class="fehler">Keine Daten – die Kachel wird von der Instanz befüllt.</div>'; return; }
   const a = ansicht || (klein() ? 'karte' : 'uebersicht');
   const oben = el.firstElementChild && el.firstElementChild.classList.contains('scroll') ? el.firstElementChild.scrollTop : 0;
+  // aufgeklappte Listen merken: beim Neuzeichnen (jede neue Nachricht von EMS-ESP) sollen sie offen bleiben
+  const offen = new Set([...el.querySelectorAll('details[open] > summary')].map(x => a + '|' + x.textContent.trim()));
+  const aufklappen = () => { if (offen.size) el.querySelectorAll('details > summary').forEach(x => { if (offen.has(a + '|' + x.textContent.trim())) x.parentElement.open = true; }); };
   if (a === 'karte') { el.innerHTML = kleineKarte(); return; }
   if (a === 'uebersicht') {
     const u = uebersicht(), kopf0 = document.getElementById('ue-kopf');
@@ -1732,9 +1744,11 @@ function zeichnen() {
       el.innerHTML = `<div class="scroll">${reiter('uebersicht')}<div class="app ue"><div id="ue-kopf">${u.kopf}</div><div id="ue-betrieb">${u.betrieb}</div>${SZENE}<div id="ue-zeit">${u.zeit}</div></div></div>`;
     }
     szeneAktualisieren();
+    aufklappen();
     return;
   }
   el.innerHTML = `<div class="scroll">${reiter(a)}${DETAIL[a]()}</div>`;
+  aufklappen();
   if (oben && el.firstElementChild) el.firstElementChild.scrollTop = oben;
   if (a === 'alle') filtern();
 }

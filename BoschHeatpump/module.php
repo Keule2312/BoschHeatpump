@@ -2647,6 +2647,20 @@ class BoschHeatpump extends IPSModuleStrict
             // noch keine Aenderung mit Basis: wie viele ruhige Heiztage seit der letzten Aenderung schon gemessen sind
             $seitLetzter = array_filter($tageListe, static fn ($k) => $k > $abschnittVon, ARRAY_FILTER_USE_KEY);
             $res = ['status' => 'basis', 'basisTage' => count($seitLetzter), 'frueh' => count($log), 'letzte' => (int) end($log)['t']];
+            // jeden Tag seit der letzten Aenderung mit Grund zeigen, damit nachvollziehbar ist, warum ein Tag (nicht) zaehlt
+            $info = [];
+            for ($d = strtotime($abschnittVon . ' +1 day'); $d <= time() && count($info) < 40; $d = strtotime('+1 day', $d)) {
+                $datum = date('Y-m-d', $d);
+                $t = $tage[$datum] ?? null;
+                $mittel = $t !== null && $t['tn'] > 0 ? $t['ta'] / $t['tn'] : null;
+                $grund = isset($tageListe[$datum]) ? 'ok'
+                    : ($datum === $heute ? 'heute'
+                    : ($t === null ? 'fehlt'
+                    : ($t['tn'] < 80 ? 'luecke'
+                    : ($mittel !== null && 20 - $mittel < 3 || $mittel >= $grenze ? 'warm' : 'strom'))));
+                $info[] = ['d' => $datum, 'g' => $grund, 'n' => $t !== null ? (int) $t['tn'] : 0];
+            }
+            $res['tageInfo'] = $info;
         } else {
             $stichTag = date('Y-m-d', $stich);
             $nachher = array_filter($tageListe, static fn ($k) => $k > $stichTag, ARRAY_FILTER_USE_KEY);
