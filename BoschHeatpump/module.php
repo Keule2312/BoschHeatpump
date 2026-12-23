@@ -3086,7 +3086,11 @@ class BoschHeatpump extends IPSModuleStrict
             $data['einschwingen'] = true;
         } else {
             $erstes = $ab - $ab % self::ABGLEICH_TAKT + self::ABGLEICH_TAKT;
-            $raster = $erstes <= $jetzt ? range($erstes, $jetzt, self::ABGLEICH_TAKT) : [];
+            // nicht range(): PHP 8.3 bricht ab, wenn der Schritt groesser als die Spanne ist (kurz nach einer Aenderung)
+            $raster = [];
+            for ($t = $erstes; $t <= $jetzt; $t += self::ABGLEICH_TAKT) {
+                $raster[] = $t;
+            }
             // Bedingungen aus dem Verlauf; nicht geloggte Einstellungen mit ihrem aktuellen Wert
             $reihen = [];
             foreach (['T_HK1Betriebsart', 'T_Abwesend', 'T_HK1Urlaubsmodus', 'T_HK1Sommerbetrieb', 'T_GedaempfteAussen', 'B_Aussentemperatur',
