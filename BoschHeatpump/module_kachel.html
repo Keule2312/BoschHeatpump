@@ -589,6 +589,15 @@ function wwModus() {
 // Gemessen gilt nur, wenn der Wert in den letzten 15 min gekommen ist – sendet EMS-ESP pc0flow nicht (mehr), bleibt der alte Wert stehen.
 const pc0Aktuell = () => val('B_DurchflussPC0') > 0 && V.__pc0Zeit > 0 && Date.now() - V.__pc0Zeit * 1000 < 900000;
 const pc0Gemessen = () => pc0Aktuell() && (!has('B_Heizungspumpe') || on('B_Heizungspumpe'));
+// Herkunft des berechneten Werts: gelernte Pumpenkennlinie (Konstantdruck) oder Waermeleistung / Spreizung
+const pc0Herkunft = () => V.__pc0Quelle === 'kennlinie' ? 'geschätzt aus der gelernten Pumpenkennlinie' : 'aus Wärmeleistung und TC3−TC0';
+function pc0KennZeile() {
+  const f = V.__pc0Kenn;
+  if (!f) return has('B_DurchflussPC0') ? zeileX('Pumpenkennlinie PC0', 'lernt', 'aus gemessenen Werten über 50 % Pumpenleistung · noch keine') : '';
+  return zeileX('Pumpenkennlinie PC0', f.gilt ? 'gelernt' : 'lernt',
+    (f.gilt ? 'gilt bis ' + num(Math.max(0, f.von - 25), 0) + ' % · ' : f.punkte < 3 || f.bis - f.von < 15 ? 'braucht Messungen bei mehr Pumpenstufen · ' : 'passt noch nicht gut genug · ')
+    + num(f.n || 0, 0) + ' Messungen bei ' + num(f.von, 0) + '–' + num(f.bis, 0) + ' %' + (f.r2 !== undefined ? ' · Güte ' + num(f.r2, 2) : ''));
+}
 const pc0Fluss = () => pc0Gemessen() ? val('B_DurchflussPC0') : val('B_DurchflussPC0Berechnet');
 // Abtauen und 10 min danach: Momentanwerte (Spreizung, Durchfluss, Heizstab) sind dann nicht aussagekraeftig
 // Wie lange der letzte Abtauvorgang her ist (Beginn), kurz: "vor 25 min", "vor 3 h", "vor 2 Tagen"
@@ -1496,7 +1505,7 @@ const DETAIL = {
         zeile('B_KompressorStartsHeute', {name: 'Starts heute'}) + zeile('B_KompressorStartsWWHeute', {name: 'davon Warmwasser'}) + zeile('B_KompressorStarts', {name: 'Starts gesamt'}) +
         zeile('B_AbtauHeute', {name: 'Abtauvorgänge heute'}), true) +
       sec('Hydraulik', zeile('B_Systemdruck', {name: 'Systemdruck'}) + zeile('B_TC3', {name: 'Vorlauf WP-Kreis (TC3)'}) + zeile('B_Ruecklauftemperatur', {name: 'Rücklauf WP-Kreis (TC0)'}) +
-        zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: aus Wärmeleistung und TC3−TC0'}) : zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'berechnet aus Wärmeleistung und TC3−TC0 · EMS-ESP liefert keinen Messwert'})) + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
+        zeileX('Spreizung WP-Kreis', k.spread === null ? '–' : num(k.spread, 1) + ' K', 'TC3 − TC0' + (k.spreadSoll ? ' · Soll ' + num(k.spreadSoll, 1) + ' K' : '')) + (pc0Aktuell() ? zeile('B_DurchflussPC0', {name: 'Durchfluss PC0 (WP-Kreis)', meta: 'gemessen · erst ab rund 50 % Pumpenleistung'}) + zeileLauf('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 berechnet', meta: 'zum Vergleich: ' + pc0Herkunft()}) : (V.__pc0Quelle === 'kennlinie' ? zeile : zeileLauf)('B_DurchflussPC0Berechnet', {name: 'Durchfluss PC0 (WP-Kreis)', meta: pc0Herkunft() + ' · EMS-ESP liefert gerade keinen Messwert'})) + pc0KennZeile() + zeile('B_Durchfluss1', {name: 'Durchfluss PC1 (Heizkreis)'}) +
         zeile('B_Heizungspumpe', {name: 'Pumpe PC0'}) + zeile('B_ModulationHeizpumpe', {name: 'Modulation PC0'}) + zeile('B_VierWegeVentil', {name: '4-Wege-Ventil'}), true) +
       technik(sec('Kältekreis', ['B_TC1', 'B_TR1', 'B_TR3', 'B_TR4', 'B_TR5', 'B_TR6', 'B_TR7', 'B_PL1', 'B_PH1'].map(i => zeile(i)).join(''), true) +
       (sec('Laufzeiten und Starts', zeile('B_WPGesamtbetriebszeit', {name: 'Betriebszeit WP'}) + zeile('B_BetriebszeitKompHeizen', {name: 'Kompressor Heizen'}) + zeile('B_BetriebszeitKompWWK', {name: 'Kompressor Warmwasser'}) +

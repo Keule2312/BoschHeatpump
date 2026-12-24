@@ -384,7 +384,8 @@ class BoschHeatpump extends IPSModuleStrict
         $this->RegisterAttributeString('SzStat', '{}');     // Spreizung lernen: Messwerte je Spreizung und Aussentemperatur
         $this->RegisterAttributeString('SzLernen', '{}');
         $this->RegisterAttributeString('SzVersion', '');
-        $this->RegisterAttributeString('SollStand', '{}');   // Heizkurve + Raum-Soll und wann sie zuletzt geaendert wurden (auch ohne Archiv)   // Stand der Messdaten: bei Rechenfehlern alte Daten einmalig verwerfen   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
+        $this->RegisterAttributeString('SollStand', '{}');
+        $this->RegisterAttributeString('PC0Kennlinie', '{}');   // gelernte Pumpenkennlinie PC0: je 5-%-Stufe der Modulation Summe Durchfluss² und Anzahl   // Heizkurve + Raum-Soll und wann sie zuletzt geaendert wurden (auch ohne Archiv)   // Stand der Messdaten: bei Rechenfehlern alte Daten einmalig verwerfen   // Spreizung lernen: Zustand des Wechselversuchs   // laeuft, Beginn, Tag der Zaehlung heute
         $this->RegisterAttributeString('Laufband', '{}'); // Laufzeiten der letzten 26 h fuer die Zeitachse der Kachel
         $this->RegisterAttributeString('Nachlauf', '{}'); // Vorlauf, Kompressor und Heizstab nach dem Abtauen (laufende Beobachtung und letzte 7 Tage)
         $this->RegisterTimer('DayTimer', 0, 'BHP_NewDay($_IPS[\'TARGET\']);');
@@ -1024,6 +1025,110 @@ class BoschHeatpump extends IPSModuleStrict
      * l/h = W / (1,154 Wh/(l*K) * K) – Wasser bei ca. 35 °C (rho 994 kg/m³, c 4,178 kJ/(kg K)); 1,163 gilt fuer 1 kg, nicht 1 Liter.
      * Mit Frostschutz (Glykol) waere der Wert ca. 10 % zu niedrig. Nur im eingeschwungenen Betrieb sinnvoll, sonst 0.
      */
+    /** Modulation der Pumpe PC0 in %, null wenn sie steht oder EMS-ESP keine liefert */
+    private function PC0Modulation(): ?float
+    {
+        foreach (['B_ModulationHeizpumpe', 'B_Zirkpumpendrehzahl'] as $ident) {
+            if ($this->Hat($ident) && (float) $this->GetValue($ident) > 0) {
+                return (float) $this->GetValue($ident);
+            }
+        }
+        return null;
+    }
+
+    /** Heizbetrieb ueber den Heizkreis? Beim Warmwasserladen ist der Weg (Speicher statt Heizkreis) ein anderer Widerstand */
+    private function PC0Heizweg(): bool
+    {
+        $akt = $this->Hat('B_KompressorAktivitaet') ? mb_strtolower((string) $this->GetValue('B_KompressorAktivitaet')) : '';
+        return !($this->Hat('B_WarmwasserAktiv') && $this->GetValue('B_WarmwasserAktiv')) && !($this->Hat('B_WWKLaden') && $this->GetValue('B_WWKLaden'))
+            && !preg_match('/wasser|dhw|abtau|defrost/', $akt);
+    }
+
+    /**
+     * Pumpenkennlinie PC0 lernen. Die Grundfos UPM4L K in der Inneneinheit regelt auf konstanten Differenzdruck
+     * (Installationsanleitung, Bild 47: Druckstufen von etwa 145 bis 700 mbar). Bei gleichem Anlagenwiderstand gilt
+     * Druck ~ Durchfluss², also waechst Durchfluss² etwa linear mit der Druckstufe. Gelernt wird aus den gemessenen
+     * Werten (pc0flow kommt erst ab rund 50 %), je 5-%-Stufe der Modulation, hoechstens einmal pro Minute.
+     */
+    private function PC0Lernen(): void
+    {
+        if (!$this->Hat('B_DurchflussPC0') || time() - (int) $this->GetBuffer('PC0LernZeit') < 60) {
+            return;
+        }
+        $mod = $this->PC0Modulation();
+        $info = IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'));
+        $q = (float) $this->GetValue('B_DurchflussPC0');
+        if ($mod === null || $q <= 0 || time() - (int) $info['VariableUpdated'] > self::SZ_FRISCH || !$this->PC0Heizweg()) {
+            return;
+        }
+        $this->SetBuffer('PC0LernZeit', (string) time());
+        $k = json_decode($this->ReadAttributeString('PC0Kennlinie'), true) ?: [];
+        $stufe = (string) (int) (round($mod / 5) * 5);
+        $b = $k['b'][$stufe] ?? [0.0, 0];
+        $b = [$b[0] + $q * $q, $b[1] + 1];
+        if ($b[1] > 600) {
+            $b = [$b[0] / 2, intdiv($b[1], 2)];   // aeltere Werte verlieren an Gewicht (Filter, Ventile aendern sich)
+        }
+        $k['b'][$stufe] = $b;
+        $this->WriteAttributeString('PC0Kennlinie', json_encode($k));
+        $this->SetBuffer('PC0Fit', '');
+    }
+
+    /** Gerade durch Durchfluss² ueber der Modulation; null, wenn zu wenig oder nicht gerade genug gemessen */
+    private function PC0Kennlinie(): ?array
+    {
+        $cache = $this->GetBuffer('PC0Fit');
+        if ($cache !== '') {
+            return json_decode($cache, true) ?: null;
+        }
+        $k = json_decode($this->ReadAttributeString('PC0Kennlinie'), true) ?: [];
+        $pkt = [];
+        foreach ($k['b'] ?? [] as $stufe => [$summe, $n]) {
+            if ($n >= 10) {
+                $pkt[] = [(float) $stufe, $summe / $n, min($n, 60)];
+            }
+        }
+        $fit = null;
+        $xs = array_column($pkt, 0);
+        if (count($pkt) >= 3 && max($xs) - min($xs) >= 15) {
+            $sw = $sx = $sy = 0.0;
+            foreach ($pkt as [$x, $y, $w]) {
+                $sw += $w;
+                $sx += $w * $x;
+                $sy += $w * $y;
+            }
+            $mx = $sx / $sw;
+            $my = $sy / $sw;
+            $sxx = $sxy = $syy = 0.0;
+            foreach ($pkt as [$x, $y, $w]) {
+                $sxx += $w * ($x - $mx) ** 2;
+                $sxy += $w * ($x - $mx) * ($y - $my);
+                $syy += $w * ($y - $my) ** 2;
+            }
+            $b = $sxx > 0 ? $sxy / $sxx : 0.0;
+            $a = $my - $b * $mx;
+            $r2 = $syy > 0 ? ($sxy * $sxy) / ($sxx * $syy) : 0.0;
+            $fit = ['a' => $a, 'b' => $b, 'r2' => round($r2, 3), 'von' => min($xs), 'bis' => max($xs), 'punkte' => count($pkt),
+                'n' => array_sum(array_column($k['b'] ?? [], 1)), 'gilt' => $b > 0 && $r2 >= 0.9];
+        } elseif ($pkt) {
+            $fit = ['gilt' => false, 'von' => min($xs), 'bis' => max($xs), 'punkte' => count($pkt), 'n' => array_sum(array_column($k['b'] ?? [], 1))];
+        }
+        $this->SetBuffer('PC0Fit', json_encode($fit));
+        return $fit;
+    }
+
+    /** Durchfluss PC0 (l/h) aus der Kennlinie, wenn kein Messwert kommt; hoechstens 25 % unter der kleinsten gemessenen Stufe */
+    private function PC0Schaetzen(): ?float
+    {
+        $mod = $this->PC0Modulation();
+        $fit = $this->PC0Kennlinie();
+        if ($mod === null || !$fit || !$fit['gilt'] || !$this->PC0Heizweg() || $mod < $fit['von'] - 25) {
+            return null;
+        }
+        $q2 = $fit['a'] + $fit['b'] * $mod;
+        return $q2 > 0 ? sqrt($q2) : null;
+    }
+
     private function CalculateFlowPC0(): array
     {
         foreach (['B_DurchflussPC0Berechnet', 'B_Kompressorleistung', 'B_TC0', 'B_KompressorAktiv'] as $ident) {
@@ -1036,11 +1141,18 @@ class BoschHeatpump extends IPSModuleStrict
         if (!$this->Hat($flowSensor)) {
             return [];
         }
+        $this->PC0Lernen();
         $power = (float) $this->GetValue('B_Kompressorleistung') * 1000;
         $spread = (float) $this->GetValue($flowSensor) - (float) $this->GetValue('B_TC0');
         $flow = 0.0;
-        if ($this->Eingeschwungen() && $power > 0 && $spread >= 1) {
+        // unter ca. 50 % Pumpenleistung: aus der gelernten Pumpenkennlinie, sonst aus Waermeleistung und Spreizung
+        $kenn = $this->PC0Schaetzen();
+        if ($kenn !== null) {
+            $flow = round($kenn);
+            $this->SetBuffer('PC0Quelle', 'kennlinie');
+        } elseif ($this->Eingeschwungen() && $power > 0 && $spread >= 1) {
             $flow = round($power / (1.154 * $spread));
+            $this->SetBuffer('PC0Quelle', 'leistung');
         }
         $this->SetValue('B_DurchflussPC0Berechnet', $flow);
         return ['B_DurchflussPC0Berechnet'];
@@ -1058,7 +1170,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $pc0 = $this->Hat('B_DurchflussPC0') ? (int) IPS_GetVariable($this->GetIDForIdent('B_DurchflussPC0'))['VariableUpdated'] : 0;
         $abtau = json_decode($this->ReadAttributeString('Abtau'), true) ?: [];
-        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) [], '__nachlauf' => $this->NachlaufFuerKachel(), '__daten' => (int) $this->GetBuffer('DatenZeit'), '__raum' => $this->RaumFuerKachel()];
+        return ['__ruheBis' => (int) $this->GetBuffer('AbtauBis'), '__kompSeit' => $seit, '__pc0Zeit' => $pc0, '__pc0Quelle' => $this->GetBuffer('PC0Quelle'), '__pc0Kenn' => $this->PC0Kennlinie(), '__abtauBeginn' => (int) ($abtau['beginn'] ?? 0), '__azGrund' => $this->GetBuffer('COPGrund'), '__band' => json_decode($this->ReadAttributeString('Laufband')) ?: (object) [], '__nachlauf' => $this->NachlaufFuerKachel(), '__daten' => (int) $this->GetBuffer('DatenZeit'), '__raum' => $this->RaumFuerKachel()];
     }
 
     /** Was laeuft gerade: abtau, ww, kuehlen, heizen oder null (Kompressor steht) */
@@ -1956,9 +2068,12 @@ class BoschHeatpump extends IPSModuleStrict
                         $this->SetBuffer('SzKorr', (string) round($korr, 4));
                     }
                 }
+            } elseif (($kenn = $this->PC0Schaetzen()) !== null && $spr > 0.5) {
+                // unter ca. 50 % Pumpenleistung schickt EMS-ESP keinen Durchfluss: aus der gelernten Pumpenkennlinie
+                $waerme = $kenn * 1.154 * $spr;
             } else {
-                // unter ca. 50 % Pumpenleistung schickt EMS-ESP keinen Durchfluss: Waermeleistung der WP, auf die Messung
-                // umgerechnet – sonst fiele bei milder Witterung fast die ganze Heizzeit aus dem Vergleich
+                // noch keine Kennlinie: Waermeleistung der WP, auf die Messung umgerechnet – sonst fiele bei milder
+                // Witterung fast die ganze Heizzeit aus dem Vergleich
                 $waerme = $wp * $korr;
             }
             // Plausibilitaet: ohne Stromwert oder mit einer Arbeitszahl, die eine Luft-Waermepumpe nicht erreicht, gilt der Moment nicht
