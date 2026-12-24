@@ -393,7 +393,7 @@ h1.t{margin:0}
 .ab-schritte{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .ab-knopf{margin-top:10px}
 .ab-erledigt{margin-top:6px;font-size:12.5px;padding:5px 10px}
-@media (max-width:520px){ .ab-tab .soll{display:none}
+@media (max-width:520px){ .ab-tab .sz-st{display:none} .ab-tab .soll{display:none}
   .ww-tab .step button{width:28px;height:32px} .ww-tab .step output{min-width:40px;font-size:12.5px} .ww-tab td{padding-right:4px} }
 .raumsoll{margin-top:12px}.raumsoll .stell{max-width:560px}
 /* Sollwert mit Plus und Minus (statt Schieberegler): grosse Tasten, Wert in der Mitte */
@@ -1305,13 +1305,13 @@ function szTest() {
   else if (L.modus === 'fertig') kopf = zeileZ('Fertig: ' + k(L.basis) + ' ist am besten', 'nach ' + (L.werte || []).length + ' getesteten Werten', knopf('neu', 'Neu testen'));
   else {
     const vg = L.vergleich || {}, h = vg.stunden || 0;
-    const stand = h > 0 ? (vg.diff >= 0 ? '+' : '−') + num(Math.abs(vg.diff), 1) + ' % Arbeitszahl für ' + k(L.kandidat) + (h < L.minH ? ', noch nicht sicher' : '') : 'noch keine vergleichbaren Stunden';
+    const stand = h > 0 ? (vg.diff >= 0 ? '+' : '−') + num(Math.abs(vg.diff), 1) + ' % Arbeitszahl für ' + k(L.kandidat) + (h < L.minH ? ', noch nicht sicher' : '') : 'noch keine Stunden mit gleicher Außentemperatur bei beiden Werten';
     kopf = zeileZ((L.modus === 'pause' ? 'Pausiert: ' : '') + k(L.basis) + ' gegen ' + k(L.kandidat), num(h, 0) + ' von ' + num(L.minH, 0) + ' h · ' + stand,
       L.modus === 'test' ? knopf('pause', 'Pause') : knopf('weiter', 'Weiter')) + `<div class="ab-fort"><i style="width:${Math.round(Math.min(1, h / L.minH) * 100)}%"></i></div>`;
   }
-  const zeilen = (L.werte || []).map(w => `<tr class="${Math.abs(w.k - soll) < 0.05 ? 'ref' : ''}"><td>${k(w.k)}</td><td class="z">${num(w.hr, 0)} h</td><td class="z">${w.cop !== null ? num(w.cop, 2) : '–'}</td><td class="z">${w.ab !== null ? num(w.ab, 2) : '–'}</td><td class="z">${w.st !== null ? num(w.st, 2) : '–'}</td></tr>`).join('');
-  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">gemessen</th><th class="z">Arbeitszahl</th><th class="z">Abtauen/h</th><th class="z">Starts/h</th></tr>${zeilen}</table>`
-    + ((L.werte || []).some(w => w.cop !== null && w.quelle !== 'zaehler') ? '<p class="muted">Arbeitszahl nur zum Vergleich der Spreizungen: Strom ohne Lüfter, Pumpen und Regelung, daher höher als die echte.</p>' : '') : '';
+  const zeilen = (L.werte || []).map(w => `<tr class="${Math.abs(w.k - soll) < 0.05 ? 'ref' : ''}"><td>${k(w.k)}</td><td class="z">${num(w.hr, 0)} h</td><td class="z">${w.aussen != null ? num(w.aussen, 0) + ' °C' : '–'}</td><td class="z">${w.cop !== null && w.hr >= 2 ? num(w.cop, 2) : '–'}</td><td class="z">${w.ab !== null ? num(w.ab, 2) : '–'}</td><td class="z sz-st">${w.st !== null ? num(w.st, 2) : '–'}</td></tr>`).join('');
+  const tabelle = zeilen ? `<table class="ab-tab"><tr><th>Spreizung</th><th class="z">gemessen</th><th class="z">Ø außen</th><th class="z">Arbeitszahl</th><th class="z">Abtauen/h</th><th class="z sz-st">Starts/h</th></tr>${zeilen}</table>`
+    + ((L.werte || []).some(w => w.cop !== null && w.quelle !== 'zaehler') ? '<p class="muted">Arbeitszahl nur zum Vergleich der Spreizungen: Strom ohne Lüfter, Pumpen und Regelung, daher höher als die echte. Sie steht erst ab 2 h da; die Zeilen sind bei unterschiedlichem Wetter gemessen – entschieden wird nur über Stunden mit gleicher Außentemperatur.</p>' : '') : '';
   return `<div class="sec"><div class="label">Test</div><div class="zeilen">${kopf}</div>${tabelle}</div>`;
 }
 // Ueber den Temperaturbereich: PC0 waechst mit der Kaelte (Heizlast), PC1 bleibt nahezu konstant

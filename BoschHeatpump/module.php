@@ -1935,11 +1935,32 @@ class BoschHeatpump extends IPSModuleStrict
         // Waerme: gemessener PC0-Durchfluss x Spreizung. Kommt er (unter ca. 50 % Pumpenleistung) nicht, gilt der Moment nicht –
         // sonst wuerden die Spreizungen ungleich bewertet. Nur wenn nie ein Messwert kommt, ersatzweise die Waermeleistung der WP.
         $mitMessung = $jetzt - (int) $this->GetBuffer('SzPC0Zeit') < 7 * 86400;
-        $ruhig = $heizt && $this->Eingeschwungen() && !preg_match('/abtau|defrost/', $akt) && $tc0 !== null && $tc3;
+        // Heizstab an: TC3 enthaelt dann seine Waerme, der Strom aber nur den Kompressor -> Arbeitszahl viel zu hoch
+        $ruhig = $heizt && $this->Eingeschwungen() && !preg_match('/abtau|defrost/', $akt) && $tc0 !== null && $tc3 && !$v('B_Zusatzheizer');
         $waerme = 0.0;
         if ($ruhig) {
             $spr = (float) $tc3 - (float) $tc0;
-            $waerme = $mitMessung ? ($q0 > 0 && $spr > 0.5 ? $q0 * 1.154 * $spr : 0.0) : (float) $v('B_Kompressorleistung') * 1000;
+            $wp = (float) $v('B_Kompressorleistung') * 1000;
+            $korr = min(1.4, max(0.7, (float) ($this->GetBuffer('SzKorr') ?: 1.0)));
+            if ($mitMessung && $q0 > 0 && $spr > 0.5) {
+                // gemessen: Durchfluss PC0 x Spreizung. Gegenprobe mit der Waermeleistung der WP: grobe Abweichung
+                // (Fuehler trage, Durchfluss im Wechsel) -> Moment nicht werten
+                $waerme = $q0 * 1.154 * $spr;
+                if ($wp > 500) {
+                    $faktor = $waerme / $wp;
+                    if ($faktor < 0.6 || $faktor > 1.5) {
+                        $waerme = 0.0;
+                    } else {
+                        // Verhaeltnis Messung / WP-Angabe lernen (gleitend), damit die Zeit ohne Messwert gleich bewertet wird
+                        $korr += ($faktor - $korr) * 0.01;
+                        $this->SetBuffer('SzKorr', (string) round($korr, 4));
+                    }
+                }
+            } else {
+                // unter ca. 50 % Pumpenleistung schickt EMS-ESP keinen Durchfluss: Waermeleistung der WP, auf die Messung
+                // umgerechnet – sonst fiele bei milder Witterung fast die ganze Heizzeit aus dem Vergleich
+                $waerme = $wp * $korr;
+            }
             // Plausibilitaet: ohne Stromwert oder mit einer Arbeitszahl, die eine Luft-Waermepumpe nicht erreicht, gilt der Moment nicht
             $strom = (float) $v('B_AktKompressorleistung');
             if ($strom <= 0 || $waerme / $strom > self::SZ_AZ_MAX) {
@@ -2074,10 +2095,13 @@ class BoschHeatpump extends IPSModuleStrict
     /** Messdaten aus Build 60 bis 62 verwerfen: dort lief ein ausgebliebener PC0-Durchfluss mit seinem letzten Wert weiter (AZ zu hoch) */
     private function SzMigrieren(): void
     {
-        if ($this->ReadAttributeString('SzVersion') === '2') {
+        if ($this->ReadAttributeString('SzVersion') === '3') {
             return;
         }
-        $this->WriteAttributeString('SzVersion', '2');
+        $grund = $this->ReadAttributeString('SzVersion') === '2'
+            ? 'Messdaten verworfen: Heizstab-Betrieb und unplausible Momente wurden mitgezählt (Arbeitszahl zu hoch)'
+            : 'Messdaten verworfen: Die Arbeitszahl war zu hoch gerechnet (Durchfluss PC0 zählte weiter, wenn EMS-ESP ihn nicht mehr schickte)';
+        $this->WriteAttributeString('SzVersion', '3');
         $this->SetBuffer('SzAkku', '');
         $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
         $st = json_decode($this->ReadAttributeString('SzLernen'), true) ?: [];
@@ -2086,7 +2110,7 @@ class BoschHeatpump extends IPSModuleStrict
         }
         $this->WriteAttributeString('SzStat', '{}');
         $modus = $st['modus'] ?? 'aus';
-        $this->SzLog($st, 'Messdaten verworfen: Die Arbeitszahl war zu hoch gerechnet (Durchfluss PC0 zählte weiter, wenn EMS-ESP ihn nicht mehr schickte)');
+        $this->SzLog($st, $grund);
         if (in_array($modus, ['test', 'pause', 'fertig'], true) && isset($st['basis'])) {
             $this->SzBeginnen($st, (float) $st['basis']);
             if ($modus === 'pause' && ($st['modus'] ?? '') === 'test') {
@@ -2214,7 +2238,9 @@ class BoschHeatpump extends IPSModuleStrict
         $werte = [];
         foreach ($stat as $sk => $baender) {
             $s = ['hl' => 0, 'hs' => 0, 'w' => 0, 'e' => 0, 'hx' => 0, 'wx' => 0, 'ex' => 0, 'ab' => 0, 'st' => 0, 'q0' => 0, 'q1' => 0, 'mi' => 0];
-            foreach ($baender as $b) {
+            $ta = 0.0;
+            foreach ($baender as $bk => $b) {
+                $ta += ((int) $bk + 1) * ($b['hs'] ?? 0);   // Bereichsmitte, gewichtet nach gewerteter Zeit
                 foreach ($s as $f => $_) {
                     $s[$f] += $b[$f] ?? 0;
                 }
@@ -2224,7 +2250,7 @@ class BoschHeatpump extends IPSModuleStrict
                 'quelle' => $s['hx'] >= 3600 && $s['ex'] > 0 ? 'zaehler' : 'kompressor',
                 'ab' => $s['hl'] > 0 ? round($s['ab'] / $s['hl'] * 3600, 2) : null, 'st' => $s['hl'] > 0 ? round($s['st'] / $s['hl'] * 3600, 2) : null,
                 'verh' => $s['hs'] > 0 && $s['q1'] > 0 ? round($s['q0'] / $s['q1'], 2) : null, 'mi' => $s['hs'] > 0 ? round($s['mi'] / $s['hs'], 1) : null,
-                'bereiche' => count($baender)];
+                'bereiche' => count($baender), 'aussen' => $s['hs'] > 0 ? round($ta / $s['hs'], 1) : null];
         }
         usort($werte, static fn ($a, $b) => $a['k'] <=> $b['k']);
         $res = ['modus' => $st['modus'] ?? 'aus', 'werte' => $werte, 'log' => $st['log'] ?? [], 'urteile' => $st['urteile'] ?? (object) [],
