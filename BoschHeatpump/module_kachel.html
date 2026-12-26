@@ -40,7 +40,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .reiter-g button{border:0;background:none;color:var(--muted);font:600 14px var(--f);padding:9px 18px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:7px;white-space:nowrap}
 .reiter-g button.an{background:var(--accent);color:var(--accent-ink)}
 .reiter-g button:not(.an):hover{color:var(--fg);background:var(--surface-2)}
-.reiter-g .zahl{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--warn);color:#1a1205;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.reiter-g .zahl{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.reiter-g .zahl.warn{background:var(--warn);color:#1a1205} .reiter-g .zahl.bad{background:var(--bad);color:#fff}
 .reiter-s{display:flex;gap:6px;flex-wrap:wrap}
 .reiter-s button{border:1px solid var(--line);background:none;color:var(--muted);font:500 13px var(--f);padding:6px 13px;border-radius:999px;cursor:pointer}
 .reiter-s button.an{color:var(--fg);border-color:var(--fg)}
@@ -59,12 +60,18 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .empf .empf-n{font-size:13px;color:var(--muted)}
 .empf .empf-w span{color:var(--muted);flex:1;min-width:200px}
 @media (max-width:700px){
-  .scroll{padding-bottom:96px}
-  .reiter{position:static;margin:-46px 0 12px;padding:10px 0 8px;border-bottom:0;background:none;backdrop-filter:none}
-  .reiter-g{position:fixed;left:10px;right:10px;bottom:10px;z-index:8;justify-content:space-between;align-self:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-  .reiter-g button{flex:1;justify-content:center;padding:10px 4px;font-size:13px;flex-direction:column;gap:2px}
-  .reiter-g button{position:relative}
-  .reiter-g .zahl{position:absolute;top:3px;right:calc(50% - 30px)}
+  .reiter{margin:-46px -12px 12px;padding:10px 12px 8px}
+  .reiter-o{flex-direction:column;align-items:stretch}
+  .reiter-g{align-self:stretch}
+  .reiter-g button{flex:1 1 0;min-width:0;justify-content:center;padding:9px 2px;font-size:12.5px;position:relative}
+  .reiter-g .zahl{position:absolute;top:-5px;right:-2px}
+  .reiter-s{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
+  .reiter-s::-webkit-scrollbar{display:none}
+  .reiter-s button{flex:0 0 auto}
+}
+@media (max-width:430px){
+  .reiter-g{gap:2px;padding:3px}
+  .reiter-g button{font-size:11.5px;letter-spacing:-.015em;padding:9px 1px}
 }
 
 /* Kopf mit Schein in der Farbe des Betriebszustands (wie der Lichtschein der Lichtsteuerung) */
@@ -215,6 +222,15 @@ select{padding:7px 8px;border-radius:8px;border:1px solid var(--line);background
 .hinweis b{color:var(--hc)}
 .hinweis.warn{--hc:var(--warn)}.hinweis.bad{--hc:var(--bad)}.hinweis.ok{--hc:var(--ok)}
 .hinweis .muted{margin-left:auto;font-variant-numeric:tabular-nums}
+.hinweis.mit{flex-wrap:wrap;gap:8px 12px}
+.hinweis .h-t{flex:1 1 240px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.hinweis .h-t b{margin-right:4px} .hinweis .h-t .muted{margin-left:0;font-size:12.5px}
+.hinweis .h-k{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.hinweis .h-k .knopf.leise{background:none;color:var(--muted);border:1px solid var(--line)}
+.hinweis .h-k .knopf{padding:5px 11px;font-size:12.5px}
+.hinweis.aus{opacity:.6}
+details.h-aus > summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}
+details.h-aus .sec{margin-top:8px}
 
 /* Balken Wärme / Strom */
 .bars{display:flex;flex-direction:column;gap:12px}
@@ -483,7 +499,7 @@ html.still *,html.still *::before,html.still *::after{animation:none!important}
 html.still .anlage .flow{display:none} html.still .anlage .radiator.warm .rad-waerme path{opacity:.5}
 @media (prefers-reduced-motion: reduce){ .anlage .spin .fan,.anlage .wave,.anlage .radiator.warm .rad-waerme path{animation:none} .anlage .radiator.warm .rad-waerme path{opacity:.5} .anlage .flow{display:none} }
 [hidden]{display:none!important}
-@media (max-width:520px){ .ctl{grid-template-columns:1fr 70px}.ctl > span{grid-column:1/-1} .rgrid{grid-template-columns:1fr 1fr;gap:8px} .scroll{padding:46px 12px 96px} }
+@media (max-width:520px){ .ctl{grid-template-columns:1fr 70px}.ctl > span{grid-column:1/-1} .rgrid{grid-template-columns:1fr 1fr;gap:8px} .scroll{padding:46px 12px 20px} }
 @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
 </style>
 </head>
@@ -656,6 +672,32 @@ function hinweise() {
   return h;
 }
 
+// Alle Hinweise fuer den Reiter "Hinweise": die Pruefungen oben plus Abgleich-Empfehlung und Preis-Warnung der Ersparnis
+function alleHinweise() {
+  const h = hinweise().slice(), ab = V.__ab, sp = V.__sp;
+  if (ab && ab.status === 'fertig') {
+    const n = ab.raeume.filter(r => r.stufe > 0).length, k = ab.kurve && ab.kurve.richtung !== 0 ? ab.kurve : null;
+    if (k || n) h.push(['info', 'Empfehlung aus dem Abgleich', k ? (k.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') + (n ? ' · ' + n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln' : '') : n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln', 'ab']);
+  }
+  if (sp && sp.preise && (sp.preisWarnungen || []).length) h.push(['warn', 'Ersparnis: Preis prüfen', 'Einheit des Preises unplausibel', 'sp']);
+  return h;
+}
+// Ausgeblendet wird je Titel und Geraet (Browser-Speicher); ein Hinweis, der verschwindet und wieder auftritt, erscheint neu.
+// Stoerungen (Notbetrieb) lassen sich nicht ausblenden.
+let hiAus = {};
+try { hiAus = JSON.parse(localStorage.getItem('bhpHinweiseAus') || '{}') || {}; } catch (e) {}
+const hiSpeichern = () => { try { localStorage.setItem('bhpHinweiseAus', JSON.stringify(hiAus)); } catch (e) {} };
+function hinweisListe() {
+  const h = alleHinweise();
+  // nur aufraeumen, wenn aktuelle Daten da sind (sonst fehlen Hinweise nur scheinbar)
+  if (!daten().alt && Object.keys(hiAus).some(t => !h.some(x => x[1] === t))) {
+    hiAus = Object.fromEntries(Object.entries(hiAus).filter(([t]) => h.some(x => x[1] === t)));
+    hiSpeichern();
+  }
+  const aus = x => x[0] !== 'bad' && hiAus[x[1]];
+  return {alle: h, sichtbar: h.filter(x => !aus(x)), aus: h.filter(aus)};
+}
+
 /* ---- Bausteine ---- */
 // COP jetzt steht nur einmal (Ansicht Effizienz), aus derselben Quelle wie in der Übersicht: externe Zähler, wenn die Bilanz sie nutzt
 function copJetztZeile() {
@@ -717,7 +759,7 @@ const sec = (label, inhalt, zwei = false) => inhalt.trim() ? `<div class="sec"><
 
 /* ---- Ansichten ---- */
 function kleineKarte() {
-  const m = modus(), h = hinweise(), schwer = h.some(x => x[0] !== 'info'), r = raumIst(), d = daten();
+  const m = modus(), h = hinweisListe().sichtbar.filter(x => x[0] !== 'info'), schwer = h.some(x => x[0] === 'bad'), r = raumIst(), d = daten();
   const icons = `${d.alt ? `<span class="probl" title="Keine neuen Daten">${IC.warn}</span>` : h.length ? `<span class="${schwer ? 'probl' : 'lockic'}" title="${h.length} Hinweis(e)">${IC.warn}${h.length}</span>` : ''}${on('T_Abwesend') ? `<span class="lockic" title="Abwesend">${IC.weg}</span>` : ''}`;
   // Raum-Ist ist die Antwort auf "Ist es warm?" – ohne Raumfuehler bleibt der Vorlauf der Hauptwert
   const gross = r ? num(r.ist, 1) + ' °C' : fmt('B_VorlaufAktuell');
@@ -783,15 +825,10 @@ try { grafikAuf = localStorage.getItem('bhpGrafik') === '1'; } catch (e) {}
 function meldungen() {
   const d = daten(), b = [];
   if (d.alt) b.push(['bad', 'Keine neuen Daten von EMS-ESP', 'seit ' + new Date(d.t * 1000).toLocaleString('de-DE', {weekday: 'short', hour: '2-digit', minute: '2-digit'}) + ' · Werte können veraltet sein, MQTT-Verbindung prüfen', '']);
-  const h = hinweise(), sp = V.__sp;
-  h.slice(0, 2).forEach(([c, t, w, z, k]) => b.push([c, t, w, z || 'hi', k]));
-  if (h.length > 2) b.push(['info', (h.length - 2) + ' weitere ' + (h.length - 2 === 1 ? 'Hinweis' : 'Hinweise'), '', 'hi']);
-  const ab = V.__ab;
-  if (ab && ab.status === 'fertig') {
-    const n = ab.raeume.filter(r => r.stufe > 0).length, k = ab.kurve && ab.kurve.richtung !== 0 ? ab.kurve : null;
-    if (k || n) b.push(['info', 'Empfehlung aus dem Abgleich', k ? (k.richtung > 0 ? 'Heizkurve anheben' : 'Heizkurve absenken') + (n ? ' · ' + n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln' : '') : n + (n === 1 ? ' Raum' : ' Räume') + ' drosseln', 'ab']);
-  }
-  if (sp && sp.preise && (sp.preisWarnungen || []).length) b.push(['warn', 'Ersparnis: Preis prüfen', 'Einheit des Preises unplausibel', 'sp']);
+  // Auf der Uebersicht nur Stoerungen und Warnungen; Infos stehen im Reiter "Hinweise"
+  const h = hinweisListe().sichtbar.filter(x => x[0] !== 'info');
+  h.slice(0, 3).forEach(([c, t, w, z, k]) => b.push([c, t, w, z || 'hi', k]));
+  if (h.length > 3) b.push(['warn', (h.length - 3) + ' weitere', '', 'hi']);
   if (!b.length) return '';
   const schwer = b.some(x => x[0] === 'bad') ? 'bad' : b.some(x => x[0] === 'warn') ? 'warn' : 'info';
   return `<section class="panel meldungen" style="--mc:${PUNKT[schwer]}"><div class="zeilen">${b.map(([c, t, w, z, k]) => zeileZ(esc(t), esc(w), k || (z ? `<button class="knopf" data-geh="${z}">Ansehen</button>` : ''), punkt(c))).join('')}</div></section>`;
@@ -1567,11 +1604,14 @@ const DETAIL = {
       sec('Einstellungen', zeile('T_DaempfungAussen', {name: 'Dämpfung'}) + zeile('T_HK1Frostschutztemp', {name: 'Frostschutz ab'}) + zeile('T_HK1Absenkschwelle', {name: 'Absenkschwelle'}) + zeile('T_HK1DurchheizenUnter', {name: 'Durchheizen unter'}), true));
   },
   hi() {
-    const h = hinweise();
-    const liste = h.length ? h.map(([c, t, w]) => `<div class="hinweis ${c}"><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b><span>${esc(t)}</span><span class="muted">${esc(w)}</span></div>`).join('')
-      : '<div class="hinweis ok"><b>Alles in Ordnung</b><span>keine Auffälligkeiten</span></div>';
-    return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}` : 'keine Auffälligkeiten',
-      `<div class="sec">${liste}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Notbetrieb · Systemdruck 1–2,5 bar · Heizstab · mehr als 12 Kompressorstarts zum Heizen am Tag · Abtauvorgänge über 24 am Tag (bei −7 bis 5 °C über 36) · beim Heizen ab 10 min Laufzeit: Durchfluss PC0 und PC1 stark verschieden, Spreizung unter 2 K oder über Soll + 3 K · Warmwasser 3 K unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Urlaub, Estrichtrocknung · nicht beim Abtauen und 10 min danach</div></div>`);
+    const {sichtbar: h, aus} = hinweisListe();
+    const karte = ([c, t, w, z, k], ausgeblendet) => `<div class="hinweis ${c} mit ${ausgeblendet ? 'aus' : ''}"><div class="h-t"><span><b>${c === 'info' ? 'Info' : c === 'bad' ? 'Störung' : 'Achtung'}</b> ${esc(t)}</span>${w ? `<span class="muted">${esc(w)}</span>` : ''}</div>
+      <span class="h-k">${k || ''}${z && z !== 'hi' ? `<button class="knopf" data-geh="${z}">Ansehen</button>` : ''}${c === 'bad' ? '' : `<button class="knopf leise" data-hiaus="${esc(t)}" data-an="${ausgeblendet ? 1 : 0}">${ausgeblendet ? 'Wieder zeigen' : 'Ausblenden'}</button>`}</span></div>`;
+    const liste = h.length ? h.map(x => karte(x, false)).join('')
+      : `<div class="hinweis ok"><b>Alles in Ordnung</b><span>${aus.length ? 'keine weiteren Hinweise' : 'keine Auffälligkeiten'}</span></div>`;
+    const ausL = aus.length ? `<details class="h-aus"><summary>${aus.length} ausgeblendet – erscheinen wieder, wenn sie neu auftreten</summary><div class="sec">${aus.map(x => karte(x, true)).join('')}</div></details>` : '';
+    return rahmen('Hinweise', h.length ? `${h.length} ${h.length === 1 ? 'Hinweis' : 'Hinweise'}${aus.length ? ' · ' + aus.length + ' ausgeblendet' : ''}` : 'keine Auffälligkeiten',
+      `<div class="sec">${liste}${ausL}</div><div class="sec"><div class="label">Geprüft wird</div><div class="muted" style="font-size:13px">Notbetrieb · Systemdruck 1–2,5 bar · Heizstab · mehr als 12 Kompressorstarts zum Heizen am Tag · Abtauvorgänge über 24 am Tag (bei −7 bis 5 °C über 36) · beim Heizen ab 10 min Laufzeit: Durchfluss PC0 und PC1 stark verschieden, Spreizung unter 2 K oder über Soll + 3 K · Warmwasser 3 K unter Starttemperatur ohne Ladung · Arbeitszahl Heizen unter 2,5 · Urlaub, Estrichtrocknung · nicht beim Abtauen und 10 min danach</div></div>`);
   },
   sp() {
     const sp = V.__sp || {};
@@ -1706,10 +1746,11 @@ const DETAIL = {
 let ansicht = null, suche = '', zuletzt = '–';
 // Gruppen der Reiterleiste; jede Seite gehoert zu genau einer Gruppe
 const GRUPPEN = [
-  ['jetzt', 'Jetzt', ['uebersicht', 'hi']],
+  ['jetzt', 'Jetzt', ['uebersicht']],
   ['anlage', 'Anlage', ['hk', 'ww', 'wp', 'au']],
   ['opt', 'Optimieren', ['hc', 'ab', 'sz', 'na']],
-  ['ausw', 'Auswertung', ['ef', 'sp']]
+  ['ausw', 'Auswertung', ['ef', 'sp']],
+  ['hinw', 'Hinweise', ['hi']]
 ];
 const SEITE = {uebersicht: 'Übersicht', hi: 'Hinweise', hk: 'Heizkreis 1', ww: 'Warmwasser', wp: 'Wärmepumpe', au: 'Außen', alle: 'Alle Werte',
   hc: 'Heizkurve', ab: 'Abgleich', sz: 'Spreizung', na: 'Abtauen', ef: 'Effizienz', sp: 'Ersparnis'};
@@ -1723,14 +1764,14 @@ function seiteDa(id) {
 }
 function gruppeVon(a) { return GRUPPEN.find(g => g[2].includes(a)) || (a === 'alle' ? GRUPPEN[1] : GRUPPEN[0]); }
 function reiter(a) {
-  const g = gruppeVon(a), h = hinweise().length;
+  const g = gruppeVon(a), hl = hinweisListe().sichtbar, h = hl.length, hc = hl.some(x => x[0] === 'bad') ? 'bad' : hl.some(x => x[0] === 'warn') ? 'warn' : '';
   zuletztIn[g[0]] = a;
   const oben = GRUPPEN.map(([k, name, seiten]) => {
-    // "Jetzt" fuehrt immer zur Startseite zurueck (auch von den Hinweisen aus)
+    // "Jetzt" fuehrt immer zur Startseite zurueck
     const ziel = k === 'jetzt' ? 'uebersicht' : zuletztIn[k] && seiteDa(zuletztIn[k]) ? zuletztIn[k] : seiten.find(seiteDa);
-    return `<button class="${k === g[0] ? 'an' : ''}" data-geh="${ziel}" aria-current="${k === g[0]}">${name}${k === 'jetzt' && h ? `<span class="zahl">${h}</span>` : ''}</button>`;
+    return `<button class="${k === g[0] ? 'an' : ''}" data-geh="${ziel}" aria-current="${k === g[0]}">${name}${k === 'hinw' && h ? `<span class="zahl ${hc}">${h}</span>` : ''}</button>`;
   }).join('');
-  const seiten = g[0] === 'jetzt' ? [] : g[2].filter(seiteDa);
+  const seiten = g[0] === 'jetzt' || g[0] === 'hinw' ? [] : g[2].filter(seiteDa);
   const unten = seiten.length ? `<div class="reiter-s">${seiten.map(x => `<button class="${x === a ? 'an' : ''}" data-geh="${x}">${SEITE[x]}</button>`).join('')}${g[0] === 'anlage' ? `<button class="alle-l ${a === 'alle' ? 'an' : ''}" data-geh="alle">Alle Werte</button>` : ''}</div>` : '';
   return `<nav class="reiter" aria-label="Bereiche"><div class="reiter-in ${a === 'uebersicht' ? '' : 'eng'}"><div class="reiter-o"><div class="reiter-g">${oben}</div><div class="s" id="r-status">${statusZeile()}</div></div>${unten}</div></nav>`;
 }
@@ -1863,6 +1904,8 @@ document.addEventListener('click', e => {
     const neu = Math.round((Number(val(id) ?? 0) + Number(st.dataset.d) * schritt) / schritt) * schritt;
     return setzen(id, Math.min(hi, Math.max(lo, neu)));
   }
+  const hx = e.target.closest('[data-hiaus]');
+  if (hx) { if (hx.dataset.an === '1') delete hiAus[hx.dataset.hiaus]; else hiAus[hx.dataset.hiaus] = Date.now(); hiSpeichern(); return zeichnen(); }
   const nw = e.target.closest('[data-nlw]');
   if (nw) { nlWahl = Number(nw.dataset.nlw); return zeichnen(); }
   const o = e.target.closest('[data-open]');

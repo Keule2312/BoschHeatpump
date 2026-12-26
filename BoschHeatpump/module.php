@@ -1193,19 +1193,30 @@ class BoschHeatpump extends IPSModuleStrict
     private function LaufbandMerken(): void
     {
         $art = $this->LaufArt();
+        $jetzt = time();
         $b = json_decode($this->ReadAttributeString('Laufband'), true) ?: [];
         $akt = $b['akt'] ?? null;
+        // letzte Meldung: im Puffer genau, im Attribut alle 5 min (uebersteht einen Neustart von Symcon)
+        $zuletzt = max((int) $this->GetBuffer('LaufbandT'), (int) ($b['t'] ?? 0));
+        $this->SetBuffer('LaufbandT', (string) $jetzt);
         if (($akt[1] ?? null) === $art) {
+            if ($akt !== null && $jetzt - (int) ($b['t'] ?? 0) >= 300) {
+                $b['t'] = $jetzt;
+                $this->WriteAttributeString('Laufband', json_encode($b));
+            }
             return;
         }
-        $jetzt = time();
         $seg = $b['seg'] ?? [];
-        // Abschnitt abschliessen; ueber 6 h ohne Meldung (Symcon war aus) wird er verworfen
-        if ($akt !== null && $jetzt - (int) $akt[0] <= 21600) {
-            $seg[] = [(int) $akt[0], $jetzt, $akt[1]];
+        // Abschnitt abschliessen. Lange Laeufe (im Winter oft ueber 6 h Heizen am Stueck) bleiben erhalten; kam ueber 30 min keine
+        // Meldung (Symcon oder EMS-ESP war weg), endet der Abschnitt bei der letzten Meldung statt bis jetzt durchzulaufen
+        if ($akt !== null) {
+            $ende = $zuletzt > 0 && $jetzt - $zuletzt > 1800 ? $zuletzt : $jetzt;
+            if ($ende > (int) $akt[0]) {
+                $seg[] = [(int) $akt[0], $ende, $akt[1]];
+            }
         }
         $seg = array_values(array_filter($seg, fn (array $s): bool => $s[1] > $jetzt - 93600));
-        $b = ['akt' => $art === null ? null : [$jetzt, $art], 'seg' => array_slice($seg, -400)];
+        $b = ['akt' => $art === null ? null : [$jetzt, $art], 'seg' => array_slice($seg, -400), 't' => $jetzt];
         $this->WriteAttributeString('Laufband', json_encode($b));
     }
 
@@ -2274,12 +2285,44 @@ class BoschHeatpump extends IPSModuleStrict
             return;
         }
         $st['kandidat'] = $k;
-        $this->SzLog($st, sprintf('Test beginnt: %s K gegen %s K, täglich abwechselnd', $this->SzZahl($basis), $this->SzZahl($k)));
+        $this->SzHeuteWaehlen($st, false);
+        $this->SzLog($st, sprintf('Test beginnt: %s K gegen %s K, täglich abwechselnd – heute %s K', $this->SzZahl($basis), $this->SzZahl($k),
+            $this->SzZahl($st['heute'] === 'kandidat' ? $k : $basis)));
     }
 
     private function SzZahl(float $x): string
     {
         return number_format($x, 1, ',', '');
+    }
+
+    /** Gewertete Heizstunden je Spreizung (alle Aussentemperatur-Bereiche zusammen) */
+    private function SzStunden(float $k): float
+    {
+        $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
+        $h = 0.0;
+        foreach ($stat[$this->SzSchluessel($k)] ?? [] as $b) {
+            $h += (float) ($b['hs'] ?? 0);
+        }
+        return $h / 3600;
+    }
+
+    /**
+     * Welche Spreizung heute dran ist: die mit deutlich weniger Messzeit (ab 4 h Abstand), sonst im Wechsel.
+     * So muss eine schon gemessene Spreizung (z. B. aus dem vorigen Vergleich) nicht noch einmal einen ganzen Tag laufen.
+     */
+    private function SzHeuteWaehlen(array &$st, bool $wechseln): void
+    {
+        if (!isset($st['kandidat'])) {
+            $st['heute'] = 'basis';
+            return;
+        }
+        $hb = $this->SzStunden((float) $st['basis']);
+        $hk = $this->SzStunden((float) $st['kandidat']);
+        if (abs($hb - $hk) >= 4) {
+            $st['heute'] = $hk < $hb ? 'kandidat' : 'basis';
+        } elseif ($wechseln) {
+            $st['heute'] = ($st['heute'] ?? 'basis') === 'basis' ? 'kandidat' : 'basis';
+        }
     }
 
     /** Nach jeder Viertelstunde: Handeingriff erkennen, Vergleich bewerten, naechsten Schritt festlegen */
@@ -2299,6 +2342,16 @@ class BoschHeatpump extends IPSModuleStrict
         $stat = json_decode($this->ReadAttributeString('SzStat'), true) ?: [];
         $vg = $this->SzVergleich($stat, $this->SzSchluessel($st['basis']), $this->SzSchluessel($st['kandidat']));
         if ($vg['urteil'] === 'messen') {
+            // Heute laeuft die Spreizung, die schon mindestens 12 h mehr Messzeit hat: einmal am Tag auf die andere wechseln
+            $heute = ($st['heute'] ?? 'basis') === 'kandidat' ? $st['kandidat'] : $st['basis'];
+            $andere = ($st['heute'] ?? 'basis') === 'kandidat' ? $st['basis'] : $st['kandidat'];
+            if (($st['korr'] ?? '') !== date('Y-m-d') && $this->SzStunden((float) $heute) - $this->SzStunden((float) $andere) >= self::SZ_MIN_H) {
+                $st['heute'] = ($st['heute'] ?? 'basis') === 'kandidat' ? 'basis' : 'kandidat';
+                $st['korr'] = date('Y-m-d');
+                $this->SzLog($st, sprintf('%s K hat schon %s h Messzeit, %s K erst %s h – heute ist %s K dran', $this->SzZahl($heute),
+                    number_format($this->SzStunden((float) $heute), 0, ',', ''), $this->SzZahl($andere), number_format($this->SzStunden((float) $andere), 0, ',', ''), $this->SzZahl($andere)));
+                $this->WriteAttributeString('SzLernen', json_encode($st));
+            }
             return;
         }
         $k = $st['kandidat'];
@@ -2327,7 +2380,9 @@ class BoschHeatpump extends IPSModuleStrict
             $this->SzLog($st, sprintf('Fertig: %s K ist die beste gemessene Spreizung', $this->SzZahl($st['basis'])));
         } else {
             $st['kandidat'] = $naechster;
-            $this->SzLog($st, sprintf('Nächster Test: %s K gegen %s K', $this->SzZahl($st['basis']), $this->SzZahl($naechster)));
+            $this->SzHeuteWaehlen($st, false);
+            $this->SzLog($st, sprintf('Nächster Test: %s K gegen %s K – heute %s K', $this->SzZahl($st['basis']), $this->SzZahl($naechster),
+                $this->SzZahl($st['heute'] === 'kandidat' ? $naechster : $st['basis'])));
         }
         $this->WriteAttributeString('SzLernen', json_encode($st));
     }
@@ -2339,7 +2394,7 @@ class BoschHeatpump extends IPSModuleStrict
         if (($st['modus'] ?? '') !== 'test') {
             return;
         }
-        $st['heute'] = ($st['heute'] ?? 'basis') === 'basis' ? 'kandidat' : 'basis';
+        $this->SzHeuteWaehlen($st, true);
         $st['tag'] = date('Y-m-d');
         $this->WriteAttributeString('SzLernen', json_encode($st));
         $this->UpdateVisualizationValue(json_encode(['__szl' => $this->SzAuswertung()], JSON_UNESCAPED_UNICODE));
